@@ -247,7 +247,7 @@ fn the_highlight_repeats_the_numbers_and_judges_nothing() {
     let text = recap.highlight.to_lowercase();
     assert!(text.contains('1') || text.contains("one"), "{text}");
     assert!(!text.contains("1 apps"), "{text}");
-    assert!(!text.contains("1 new endpoints"), "{text}");
+    assert!(!text.contains("1 new addresses"), "{text}");
     for word in [
         "suspicious",
         "malicious",

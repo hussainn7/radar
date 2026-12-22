@@ -35,11 +35,11 @@ pub struct AppFacts {
 ///
 /// 1. limits of the recording: nothing observed, records lost, too little
 ///    history to call anything new;
-/// 2. no new endpoints, with the app that transferred most if that was 100 MB
+/// 2. no new addresses, with the app that transferred most if that was 100 MB
 ///    or more in one direction;
-/// 3. an app that is not in the history before and has three or more endpoints;
-/// 4. one of several apps with more than half of at least ten new endpoints;
-/// 5. how many apps have new endpoints, or which one.
+/// 3. an app that is not in the history before and has three or more addresses;
+/// 4. one of several apps with more than half of at least ten new addresses;
+/// 5. how many apps have new addresses, or which one.
 pub fn highlight(facts: &Facts) -> String {
     let when = when(facts);
     if facts.observed_ms < 1_000 {
@@ -51,7 +51,7 @@ pub fn highlight(facts: &Facts) -> String {
         );
     }
     if facts.endpoints == 0 {
-        return format!("No connections to remote endpoints were observed {when}.");
+        return format!("No connections to remote addresses were observed {when}.");
     }
     let named = |app: &&AppFacts| app.name.is_some();
     if facts.observed_before_ms < ENOUGH_HISTORY_MS {
@@ -66,17 +66,17 @@ pub fn highlight(facts: &Facts) -> String {
         };
         return format!(
             "{subject} {verb} connected to {} {when}, but the history before is too short to say what is new.",
-            count(facts.endpoints, "endpoint")
+            count(facts.endpoints, "address")
         );
     }
 
     let contacting: Vec<&AppFacts> = facts.apps.iter().filter(|a| a.new_endpoints > 0).collect();
     if contacting.is_empty() {
         if let Some(transfer) = largest_transfer(&facts.apps) {
-            return format!("No new endpoints were observed {when}; {transfer}.");
+            return format!("No new addresses were observed {when}; {transfer}.");
         }
         return format!(
-            "No new endpoints were observed {when}: each had been observed for the same app before."
+            "No new addresses were observed {when}: each had been observed for the same app before."
         );
     }
     let newcomers = contacting
@@ -87,7 +87,7 @@ pub fn highlight(facts: &Facts) -> String {
             "{name}, not seen in the {} observed before, {} {} {when}.",
             span(facts.observed_before_ms),
             verb(app.all_outgoing),
-            count(app.new_endpoints, "endpoint")
+            count(app.new_endpoints, "address")
         );
     }
     if let Some((app, name)) = most(contacting.iter()) {
@@ -95,12 +95,12 @@ pub fn highlight(facts: &Facts) -> String {
         if contacting.len() == 1 {
             return format!(
                 "{name} {verb} {} {when}.",
-                count(app.new_endpoints, "new endpoint")
+                count(app.new_endpoints, "new address")
             );
         }
         if facts.new_endpoints >= 10 && app.new_endpoints * 2 > facts.new_endpoints {
             return format!(
-                "{name} {verb} {} of the {} new endpoints observed {when}.",
+                "{name} {verb} {} of the {} new addresses observed {when}.",
                 app.new_endpoints, facts.new_endpoints
             );
         }
@@ -112,7 +112,7 @@ pub fn highlight(facts: &Facts) -> String {
             contacting.iter().any(|app| app.name.is_none()),
         ),
         verb(contacting.iter().all(|app| app.all_outgoing)),
-        count(facts.new_endpoints, "new endpoint")
+        count(facts.new_endpoints, "new address")
     )
 }
 
@@ -138,7 +138,7 @@ fn largest_transfer(apps: &[AppFacts]) -> Option<String> {
     (bytes >= MUCH_DATA).then(|| format!("{name} {verb} {amount}"))
 }
 
-/// The named app with most new endpoints, the first of equals.
+/// The named app with most new addresses, the first of equals.
 fn most<'a>(apps: impl Iterator<Item = &'a &'a AppFacts>) -> Option<(&'a AppFacts, &'a str)> {
     apps.filter_map(|app| Some((*app, app.name.as_deref()?)))
         .reduce(|best, next| {
@@ -201,7 +201,12 @@ fn subject(apps: usize, ownerless: bool) -> String {
 }
 
 fn count(n: u32, noun: &str) -> String {
-    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+    let plural = match n {
+        1 => "",
+        _ if noun.ends_with('s') => "es",
+        _ => "s",
+    };
+    format!("{n} {noun}{plural}")
 }
 
 #[cfg(test)]
@@ -239,18 +244,18 @@ mod tests {
     fn counts_apps_and_endpoints() {
         check(
             &facts(vec![app("A", 5), app("B", 4), app("C", 3), app("D", 0)]),
-            "Three apps contacted 12 new endpoints during this minute.",
+            "Three apps contacted 12 new addresses during this minute.",
         );
         let many = (0..12).map(|n| app(&n.to_string(), 1)).collect();
         check(
             &facts(many),
-            "12 apps contacted 12 new endpoints during this minute.",
+            "12 apps contacted 12 new addresses during this minute.",
         );
         let mut shared = facts(vec![app("A", 1), app("B", 1)]);
         shared.new_endpoints = 1;
         check(
             &shared,
-            "Two apps contacted 1 new endpoint during this minute.",
+            "Two apps contacted 1 new address during this minute.",
         );
     }
 
@@ -258,11 +263,11 @@ mod tests {
     fn names_the_app_if_there_is_only_one() {
         check(
             &facts(vec![app("Harbor", 1), app("B", 0)]),
-            "Harbor contacted 1 new endpoint during this minute.",
+            "Harbor contacted 1 new address during this minute.",
         );
         check(
             &facts(vec![app("Harbor", 2)]),
-            "Harbor contacted 2 new endpoints during this minute.",
+            "Harbor contacted 2 new addresses during this minute.",
         );
     }
 
@@ -270,11 +275,11 @@ mod tests {
     fn names_the_app_with_most_of_them() {
         check(
             &facts(vec![app("A", 2), app("Harbor", 9), app("C", 1)]),
-            "Harbor contacted 9 of the 12 new endpoints observed during this minute.",
+            "Harbor contacted 9 of the 12 new addresses observed during this minute.",
         );
         check(
             &facts(vec![app("A", 1), app("Harbor", 8)]),
-            "Two apps contacted 9 new endpoints during this minute.",
+            "Two apps contacted 9 new addresses during this minute.",
         );
     }
 
@@ -288,7 +293,7 @@ mod tests {
             check(
                 &facts,
                 &format!(
-                    "fetchctl, not seen in the {span} observed before, contacted 6 endpoints during this minute."
+                    "fetchctl, not seen in the {span} observed before, contacted 6 addresses during this minute."
                 ),
             );
         }
@@ -300,7 +305,7 @@ mod tests {
         incoming.all_outgoing = false;
         check(
             &facts(vec![incoming, app("B", 2)]),
-            "Two apps connected with 4 new endpoints during this minute.",
+            "Two apps connected with 4 new addresses during this minute.",
         );
     }
 
@@ -312,11 +317,11 @@ mod tests {
         };
         check(
             &facts(vec![app("A", 2), ownerless(3)]),
-            "One app and sockets without a known owner contacted 5 new endpoints during this minute.",
+            "One app and sockets without a known owner contacted 5 new addresses during this minute.",
         );
         check(
             &facts(vec![ownerless(20), app("A", 0)]),
-            "Sockets without a known owner contacted 20 new endpoints during this minute.",
+            "Sockets without a known owner contacted 20 new addresses during this minute.",
         );
     }
 
@@ -324,13 +329,13 @@ mod tests {
     fn says_when_nothing_was_new_or_seen() {
         check(
             &facts(vec![app("A", 0)]),
-            "No new endpoints were observed during this minute: each had been observed for the same app before.",
+            "No new addresses were observed during this minute: each had been observed for the same app before.",
         );
         let mut nothing = facts(vec![]);
         nothing.endpoints = 0;
         check(
             &nothing,
-            "No connections to remote endpoints were observed during this minute.",
+            "No connections to remote addresses were observed during this minute.",
         );
     }
 
@@ -345,11 +350,11 @@ mod tests {
                 transfer("A", 0, 140 * MB, 3),
                 transfer("Harbor", 0, 5, 512 * MB + 999_999),
             ]),
-            "No new endpoints were observed during this minute; Harbor sent 512 MB.",
+            "No new addresses were observed during this minute; Harbor sent 512 MB.",
         );
         check(
             &facts(vec![transfer("Harbor", 0, 1_290 * MB, 5)]),
-            "No new endpoints were observed during this minute; Harbor received 1.2 GB.",
+            "No new addresses were observed during this minute; Harbor received 1.2 GB.",
         );
         let little = facts(vec![transfer("Harbor", 0, MUCH_DATA - 1, 0)]);
         assert!(!highlight(&little).contains("received"));
@@ -366,13 +371,13 @@ mod tests {
         short.observed_before_ms = 59_999;
         check(
             &short,
-            "Two apps were connected to 11 endpoints during this minute, but the history before is too short to say what is new.",
+            "Two apps were connected to 11 addresses during this minute, but the history before is too short to say what is new.",
         );
         short.apps.pop();
         short.endpoints = 1;
         check(
             &short,
-            "One app was connected to 1 endpoint during this minute, but the history before is too short to say what is new.",
+            "One app was connected to 1 address during this minute, but the history before is too short to say what is new.",
         );
     }
 
@@ -382,7 +387,7 @@ mod tests {
         partial.observed_ms = 41_900;
         check(
             &partial,
-            "Two apps contacted 6 new endpoints in the 41 of 60 seconds that could be observed.",
+            "Two apps contacted 6 new addresses in the 41 of 60 seconds that could be observed.",
         );
         partial.truncated = true;
         assert!(highlight(&partial).ends_with("every count here is a minimum."));
@@ -390,9 +395,6 @@ mod tests {
         assert!(highlight(&partial).starts_with("Almost none"));
         let mut short = facts(vec![app("A", 1)]);
         (short.duration_ms, short.observed_ms) = (10_000, 10_000);
-        check(
-            &short,
-            "A contacted 1 new endpoint during these 10 seconds.",
-        );
+        check(&short, "A contacted 1 new address during these 10 seconds.");
     }
 }

@@ -118,7 +118,7 @@ fn it_counts_what_was_open_at_the_start_and_what_came() {
     assert_eq!(recap.countries, countries(&[1, 2, 7, 9]));
     assert_eq!(
         recap.highlight,
-        "Two apps contacted 2 new endpoints during this minute."
+        "Two apps contacted 2 new addresses during this minute."
     );
 }
 
@@ -187,7 +187,7 @@ fn a_gap_reduces_what_was_observed() {
     assert_eq!(recap.observed_ms, 40_000);
     assert_eq!(
         recap.highlight,
-        "App 1 contacted 1 new endpoint in the 40 of 60 seconds that could be observed."
+        "App 1 contacted 1 new address in the 40 of 60 seconds that could be observed."
     );
 }
 
