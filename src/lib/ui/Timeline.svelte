@@ -102,9 +102,9 @@
     // A single connection stays a small bar however quiet the rest is.
     const top = Math.max(counted ? 1 : 5, most);
     return bins.flatMap(({ start, parts }) => {
-      // The first and the last bin reach over the edges of the chart.
+      // The first and the last bin reach over the ends of what is known.
       const at = ((start - extent.start) / step) * wide;
-      const x = Math.max(0, at) + SPACE / 2;
+      const x = Math.max(0, known * width, at) + SPACE / 2;
       const across = Math.min(width, at + wide) - SPACE / 2 - x;
       if (across < 1) return [];
       let y = HEIGHT;

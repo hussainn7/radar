@@ -188,9 +188,9 @@ the same scale. Stretches that were not observed stay visibly empty.
   >
     <svg {width} {height} aria-hidden="true">
       {#if points.length === 0}
-        {@render unseen(0, width, "the line starts in a moment")}
+        {@render before(width)}
       {:else if x(points[0]!.start) > 1}
-        {@render unseen(0, x(points[0]!.start), "before Radar started")}
+        {@render before(x(points[0]!.start))}
       {/if}
       {#each pieces as piece, index (index)}
         {#if piece.known}
@@ -234,6 +234,16 @@ the same scale. Stretches that were not observed stay visibly empty.
     </div>
   {/if}
 </figure>
+
+{#snippet before(to: number)}
+  <line
+    class="before"
+    x1="0"
+    x2={Math.max(to - 4, 0)}
+    y1={scale.middle}
+    y2={scale.middle}
+  />
+{/snippet}
 
 {#snippet unseen(from: number, to: number, label: string)}
   <rect
@@ -313,6 +323,11 @@ the same scale. Stretches that were not observed stay visibly empty.
   line {
     stroke: var(--text-soft);
     stroke-width: 1;
+  }
+
+  .before {
+    stroke: var(--line);
+    stroke-dasharray: 2 5;
   }
 
   .tip {
