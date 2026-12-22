@@ -8,7 +8,7 @@ akamai		Akamai
 alibabadotcom		Alibaba	
 amazon	11.0.0	Amazon	aws
 americanexpress		American Express*	
-android			adb
+android			adb;netsimd
 ansible			ansible;ansible-playbook
 anthropic		Anthropic	
 apple		Apple	
@@ -38,7 +38,7 @@ cloudflare		Cloudflare	cloudflared;wrangler
 contabo		Contabo*	
 curl			curl
 cursor			cursor;cursor-agent
-dart			dart
+dart			dart;dartvm;dartaotruntime
 dell		Dell*	
 deno			deno
 deutschetelekom		Deutsche Telekom*	
@@ -60,7 +60,7 @@ garmin		Garmin International
 generalelectric		General Electric	
 generalmotors		General Motors*	
 git			git;git-remote-http;git-remote-https;git-lfs
-github		GitHub	gh
+github		GitHub	gh;Runner.Listener;Runner.Worker
 gitlab			glab;gitlab-runner
 gnubash			bash
 go			go;gopls
