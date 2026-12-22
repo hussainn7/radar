@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { besideAnchor, LabelLayer, overlaps, within } from "./labels";
 import { View } from "./view";
 
+const GAP = 12;
 const NO_INSET = { left: 0, right: 0, top: 0, bottom: 0 };
 const view = new View();
 view.update({ lat: 0, lon: 0, zoom: 1 }, 800, 600, NO_INSET, 0);
@@ -24,7 +25,7 @@ const shown = () =>
 
 it("puts boxes beside an anchor without covering it", () => {
   for (const side of ["left", "right", "above", "below"] as const) {
-    const box = besideAnchor(side, 50, 50, 30, 10, {
+    const box = besideAnchor(side, 50, 50, 6, 30, 10, {
       x: 0,
       y: 0,
       width: 0,
@@ -43,7 +44,7 @@ it("compares boxes", () => {
 it("moves a second label aside and hides one that has no room", () => {
   layer.begin(view, NO_INSET);
   for (const key of ["a", "b", "c", "d", "e", "f"]) {
-    layer.add(key, key, 400, 300, true, "right");
+    layer.add(key, key, 400, 300, GAP, true, "right");
   }
   layer.end();
   expect(shown()).toEqual(["a", "b", "c", "d"]);
@@ -51,8 +52,8 @@ it("moves a second label aside and hides one that has no room", () => {
 
 it("hides labels of places on the far side and labels no longer wanted", () => {
   layer.begin(view, NO_INSET);
-  layer.add("a", "A", 200, 100, true, "right");
-  layer.add("b", "B", 400, 300, false, "right");
+  layer.add("a", "A", 200, 100, GAP, true, "right");
+  layer.add("b", "B", 400, 300, GAP, false, "right");
   layer.end();
   expect(shown()).toEqual(["A"]);
   layer.begin(view, NO_INSET);
@@ -62,13 +63,13 @@ it("hides labels of places on the far side and labels no longer wanted", () => {
 
 it("keeps an element for a place when the order changes", () => {
   layer.begin(view, NO_INSET);
-  layer.add("a", "A", 200, 100, true, "right");
-  layer.add("b", "B", 400, 300, true, "right");
+  layer.add("a", "A", 200, 100, GAP, true, "right");
+  layer.add("b", "B", 400, 300, GAP, true, "right");
   layer.end();
   const [a] = layer.root.children;
   layer.begin(view, NO_INSET);
-  layer.add("b", "B", 400, 300, true, "right");
-  layer.add("a", "A", 200, 100, true, "right");
+  layer.add("b", "B", 400, 300, GAP, true, "right");
+  layer.add("a", "A", 200, 100, GAP, true, "right");
   layer.end();
   expect(a!.textContent).toBe("A");
   expect(layer.root.children).toHaveLength(2);
@@ -76,10 +77,47 @@ it("keeps an element for a place when the order changes", () => {
 
 it("stays out of the panels", () => {
   layer.begin(view, { ...NO_INSET, right: 350 });
-  layer.add("a", "A", 420, 300, true, "right");
+  layer.add("a", "A", 420, 300, GAP, true, "right");
   layer.end();
   const label = layer.root.firstElementChild as HTMLElement;
-  expect(label.style.transform).toMatch(/^translate3d\(309/);
+  expect(label.style.transform).toMatch(/^translate3d\(308/);
+});
+
+it("leaves room for the pins and gives way to them", () => {
+  layer.begin(view, NO_INSET);
+  layer.add("a", "A", 400, 300, 20, true, "right");
+  layer.end();
+  const label = layer.root.firstElementChild as HTMLElement;
+  expect(label.style.transform).toMatch(/^translate3d\(420/);
+  layer.begin(view, NO_INSET);
+  layer.avoid(450, 300, 10);
+  layer.add("a", "A", 400, 300, 20, true, "right");
+  layer.end();
+  expect(label.style.transform).toMatch(/^translate3d\(280/);
+  // With pins all around, a label over a pin is better than none.
+  layer.begin(view, NO_INSET);
+  for (const [x, y] of [
+    [450, 300],
+    [350, 300],
+    [400, 330],
+    [400, 270],
+  ]) {
+    layer.avoid(x!, y!, 10);
+  }
+  layer.add("a", "A", 400, 300, 20, true, "right");
+  layer.end();
+  expect(shown()).toEqual(["A"]);
+});
+
+it("gives a flag at the beginning its own box", () => {
+  layer.begin(view, NO_INSET);
+  layer.add("a", "🇩🇪 Berlin", 200, 100, GAP, true, "right");
+  layer.add("b", "Berlin 🇩🇪", 400, 300, GAP, true, "right");
+  layer.end();
+  const [flagged, plain] = layer.root.children;
+  expect(flagged!.firstElementChild!.textContent).toBe("🇩🇪");
+  expect(flagged!.lastChild!.textContent).toBe("Berlin");
+  expect(plain!.childElementCount).toBe(0);
 });
 
 it("removes its elements", () => {

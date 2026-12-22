@@ -3,7 +3,9 @@ import type { GlobeView, RouteView } from "../contract";
 import { ArcLayer } from "./layers/arcs";
 import { MarkerLayer } from "./layers/markers";
 import { FrameUniforms } from "./layers/shared";
-import { RouteSet } from "./routes";
+import { NEUTRAL_COLOR } from "../palette";
+import { crowding, RouteSet, seedOf } from "./routes";
+import { COLORS } from "./style";
 
 const route = (id: string, change: Partial<RouteView> = {}): RouteView => ({
   id,
@@ -28,11 +30,14 @@ const view = (
   selectedRouteId: null,
   isolatedAppId: null,
   labels: new Map(),
+  colors: null,
   ...change,
 });
 
+const SEED = 7;
 const PRESENCE = 8;
 const FOCUS = 9;
+const COLOR = 12;
 
 let arcs: ArcLayer;
 let markers: MarkerLayer;
@@ -49,8 +54,25 @@ const settle = () => {
   while (set.ease(16, false));
   set.upload();
 };
+/** Where a route is in the order of drawing. Its seed tells it apart. */
+const position = (id: string): number => {
+  const seed = Math.fround(set.route(id)!.seed);
+  for (let i = 0; i < set.routeTable.high; i++) {
+    const at = arcs.offset(i);
+    if (arcs.data[at + SEED] === seed && arcs.data[at + PRESENCE]! > 0) {
+      return i;
+    }
+  }
+  throw new Error(`${id} is not drawn`);
+};
 const instance = (id: string, field: number) =>
-  arcs.data[arcs.offset(set.routeTable.indexOf(id)!) + field]!;
+  arcs.data[arcs.offset(position(id)) + field]!;
+const colorOf = (id: string) => {
+  const at = arcs.offset(position(id)) + COLOR;
+  return [...arcs.data.subarray(at, at + 3)].map((v) => Math.round(v * 255));
+};
+const bytes = (hex: string) =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 describe("RouteSet", () => {
   it("writes presence as it is given, forwards and backwards", () => {
@@ -63,16 +85,19 @@ describe("RouteSet", () => {
 
   it("changes instances in place", () => {
     const { data } = arcs;
-    const { geometry } = arcs.mesh;
+    const [ribbon, balls] = arcs.meshes.map((mesh) => mesh.geometry);
     set.apply(view([route("a"), route("b", { placeId: "other", lon: 90 })]));
     settle();
     const before = instance("b", 0);
     set.apply(view([route("b", { placeId: "other", lon: 90 })]));
     settle();
     expect(arcs.data).toBe(data);
-    expect(arcs.mesh.geometry).toBe(geometry);
+    expect(arcs.meshes[0]!.geometry).toBe(ribbon);
+    expect(arcs.meshes[1]!.geometry).toBe(balls);
     expect(instance("b", 0)).toBe(before);
-    expect(arcs.data[arcs.offset(0) + PRESENCE]).toBe(0);
+    // The place in the buffer that "a" left is empty.
+    const drawn = [0, 1].map((i) => arcs.data[arcs.offset(i) + PRESENCE]);
+    expect(drawn.sort()).toEqual([0, 1]);
   });
 
   it("grows beyond its capacity and keeps going", () => {
@@ -82,7 +107,7 @@ describe("RouteSet", () => {
     set.apply(view(routes));
     settle();
     expect(set.routeTable.high).toBe(21);
-    expect(arcs.data.length).toBe(32 * 12);
+    expect(arcs.data.length).toBe(32 * 16);
     expect(instance("r20", PRESENCE)).toBe(1);
   });
 
@@ -166,5 +191,113 @@ describe("RouteSet", () => {
     expect(set.apply(view(routes, { origin }))).toBe(true);
     expect(set.route("a")!.curve.angle).not.toBe(angle);
     expect(set.apply(view(routes, { origin: { ...origin } }))).toBe(false);
+  });
+
+  it("takes the colour of the app, and a neutral one without an entry", () => {
+    const colors = new Map([["app", "#ff5277"]]);
+    const routes = [route("a"), route("b", { appId: "other", placeId: "q" })];
+    set.apply(view(routes, { colors }));
+    settle();
+    expect(colorOf("a")).toEqual(bytes("#ff5277"));
+    expect(colorOf("b")).toEqual(bytes(NEUTRAL_COLOR));
+    expect(set.place("place")!.color).toBe(set.route("a")!.color);
+  });
+
+  it("notices a colour that changed inside the same map", () => {
+    const colors = new Map([["app", "#ff5277"]]);
+    const same = view([route("a")], { colors });
+    set.apply(same);
+    settle();
+    set.apply(same);
+    expect(set.changed).toBe(false);
+    colors.set("app", "#4cc9ff");
+    set.apply(same);
+    settle();
+    expect(set.changed).toBe(true);
+    expect(colorOf("a")).toEqual(bytes("#4cc9ff"));
+  });
+
+  it("colours by direction without app colours", () => {
+    const ids = ["outgoing", "incoming", "unknown"] as const;
+    set.apply(view(ids.map((id) => route(id, { direction: id }))));
+    for (const id of ids) expect(set.route(id)!.color).toBe(COLORS[id]);
+  });
+
+  it("gives a place the colour of the route that matters most there", () => {
+    const colors = new Map([
+      ["app", "#ff5277"],
+      ["other", "#4cc9ff"],
+    ]);
+    const routes = [
+      route("a", { connections: 1 }),
+      route("b", { appId: "other", connections: 5 }),
+    ];
+    set.apply(view(routes, { colors }));
+    expect(set.place("place")!.color).toBe(set.route("b")!.color);
+    set.apply(view(routes, { colors, isolatedAppId: "app" }));
+    expect(set.place("place")!.color).toBe(set.route("a")!.color);
+  });
+
+  it("draws the selected route last, over all others", () => {
+    const routes = ["a", "b", "c"].map((id, i) =>
+      route(id, { connections: 1 + i }),
+    );
+    set.apply(view(routes));
+    settle();
+    expect(position("c")).toBe(2);
+    set.apply(view(routes, { selectedRouteId: "a" }));
+    settle();
+    expect(position("a")).toBe(2);
+  });
+
+  it("draws thinner arcs and smaller pins in a crowd", () => {
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        route(`r${i}`, { placeId: `p${i}`, lon: i / 2 }),
+      );
+    set.apply(view(many(20)));
+    const { width } = set.route("r0")!;
+    const { radius } = set.place("p0")!;
+    set.apply(view(many(400)));
+    expect(set.route("r0")!.width).toBeLessThan(0.6 * width);
+    expect(set.route("r0")!.width).toBeGreaterThan(1);
+    expect(set.place("p0")!.radius).toBeLessThan(radius);
+    expect(crowding(10, 40, 0.5)).toBe(1);
+    expect(crowding(160, 40, 0.5)).toBe(0.5);
+  });
+
+  it("gives arcs with similar ids different rhythms", () => {
+    const seeds = Array.from({ length: 64 }, (_, i) => seedOf(`route-${i}`));
+    const tenths = new Set(seeds.map((seed) => Math.floor(seed * 10)));
+    expect(tenths.size).toBe(10);
+    const steps = seeds.slice(1).map((seed, i) => Math.abs(seed - seeds[i]!));
+    const mean = steps.reduce((sum, step) => sum + step, 0) / steps.length;
+    // One third for independent values.
+    expect(mean).toBeGreaterThan(0.2);
+    expect(seedOf("route-1")).toBe(seedOf("route-1"));
+  });
+
+  it("says whether a view brings anything new", () => {
+    const routes = [route("a", { presence: 0.5 })];
+    set.apply(view(routes));
+    expect(set.changed).toBe(true);
+    set.apply(view(routes.map((r) => ({ ...r }))));
+    expect(set.changed).toBe(false);
+    set.apply(view([route("a", { presence: 0.6 })]));
+    expect(set.changed).toBe(true);
+    set.apply(view([]));
+    expect(set.changed).toBe(true);
+  });
+
+  it("lets the first pins fall in without touching their presence", () => {
+    set.setArrived(0);
+    set.apply(view([route("a")]));
+    settle();
+    const size = () => markers.data[markers.offset(0) + 3]!;
+    expect(size()).toBe(0);
+    expect(set.reachable(set.place("place")!)).toBe(true);
+    set.setArrived(1);
+    set.upload();
+    expect(size()).toBeGreaterThan(0);
   });
 });

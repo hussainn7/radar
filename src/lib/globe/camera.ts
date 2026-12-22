@@ -20,6 +20,9 @@ const ZOOM_FOLLOW = 12;
 const SPIN = 2;
 const SPIN_RESUMES_AFTER = 5000;
 
+/** Input keeps the globe awake for this long. */
+const REST_AFTER = 1200;
+
 export const HOME: CameraPose = { lat: 24, lon: -34, zoom: 1 };
 
 interface Flight {
@@ -49,6 +52,22 @@ export class CameraRig {
 
   get flying(): boolean {
     return this.flight !== null;
+  }
+
+  /** The zoom that a flight without one of its own ends with. */
+  get wantedZoom(): number {
+    return this.flight ? this.pose.zoom : this.target.zoom;
+  }
+
+  /** Nothing moves but the slow rotation. */
+  get idle(): boolean {
+    return (
+      this.flight === null &&
+      !this.dragging &&
+      this.glide.lat === 0 &&
+      this.glide.lon === 0 &&
+      this.sinceInput > REST_AFTER
+    );
   }
 
   grab(): void {
@@ -172,6 +191,27 @@ export class CameraRig {
   }
 }
 
+/** How long the globe takes to roll in when it opens. */
+export const ENTRANCE_MS = 900;
+
+/**
+ * The pose while the globe rolls in, `t` from 0 to 1: it spins up to where it
+ * belongs and grows a little too large before it settles.
+ */
+export function entrancePose(
+  pose: CameraPose,
+  t: number,
+  out: CameraPose,
+): CameraPose {
+  const left = 1 - clamp(t, 0, 1);
+  const overshoot = 1.3;
+  out.lat = pose.lat;
+  out.lon = pose.lon + 95 * left ** 3;
+  out.zoom =
+    pose.zoom * (1 - 0.6 * left ** 2 * ((overshoot + 1) * left - overshoot));
+  return out;
+}
+
 const start = vec3();
 const end = vec3();
 const tangent = vec3();
@@ -221,4 +261,15 @@ function sameTurn(delta: number, turn: number): number {
     return wrapped;
   }
   return Math.abs(wrapped) < 90 ? wrapped : wrapped + 360 * Math.sign(turn);
+}
+
+/**
+ * Where to look from to see a place at `lat` and the hub above the pole. From
+ * too high up the hub would lie in front of the pole. From close up it is out
+ * of the picture anyway, so the place itself comes to the middle.
+ */
+export function latitudeFacing(lat: number, zoom: number): number {
+  const withHub = clamp(lat * 0.6 + 8, -25, 33);
+  const close = smoothstep(1.1, 2.2, zoom);
+  return withHub + (lat + 10 / zoom - withHub) * close;
 }

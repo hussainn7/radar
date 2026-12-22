@@ -2,7 +2,10 @@
 //
 //   at=0…1       playhead in the demo recording (default 0.6)
 //   play=1       runs the recording
+//   busy=1       a made-up busy moment instead of the recording
+//   presence=0…1 the same presence for every route
 //   n=512        synthetic routes instead of the recording
+//   by=direction colours by direction instead of by app
 //   app=Harbor   isolates an app
 //   select=0     selects the nth route and turns to it
 //   origin=lat,lon   chooses an origin
@@ -13,7 +16,14 @@
 import type { GlobePick, GlobeView } from "../../contract";
 import type { EngineMessage } from "../../ipc/generated/EngineMessage";
 import { createGlobe } from "..";
-import { baseView, Fixture, stressRoutes } from "./scenes";
+import {
+  baseView,
+  busyLabels,
+  busyRoutes,
+  Fixture,
+  stressColors,
+  stressRoutes,
+} from "./scenes";
 
 const query = new URLSearchParams(location.search);
 const number = (name: string, fallback = 0): number =>
@@ -28,10 +38,25 @@ const span = fixture.end - fixture.start;
 let playhead = fixture.start + number("at", 0.6) * span;
 
 const stress = number("n");
+const busy = query.has("busy");
 const view: GlobeView = baseView(
-  stress ? stressRoutes(stress) : fixture.routes(playhead),
+  stress
+    ? stressRoutes(stress)
+    : busy
+      ? busyRoutes()
+      : fixture.routes(playhead),
 );
-view.labels = fixture.labels();
+const presence = query.get("presence");
+if (presence !== null) {
+  view.routes = view.routes.map((route) => ({
+    ...route,
+    presence: Number(presence),
+  }));
+}
+view.labels = busy ? busyLabels() : fixture.labels();
+if (query.get("by") !== "direction") {
+  view.colors = stress || busy ? stressColors() : fixture.colors.all;
+}
 const app = query.get("app");
 if (app) {
   view.isolatedAppId =

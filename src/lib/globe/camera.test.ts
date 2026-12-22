@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { CameraRig, flightPose, HOME } from "./camera";
+import {
+  CameraRig,
+  entrancePose,
+  flightPose,
+  HOME,
+  latitudeFacing,
+} from "./camera";
 import { angleBetween, toVector, wrapLon } from "./geo";
-import type { CameraPose } from "./view";
+import { type CameraPose, View } from "./view";
 
 const pose = (lat: number, lon: number, zoom = 1): CameraPose => ({
   lat,
@@ -142,4 +148,61 @@ describe("CameraRig", () => {
     run(b, 160, 8);
     expect(a.pose.lon).toBeCloseTo(b.pose.lon, 6);
   });
+});
+
+describe("entrancePose", () => {
+  it("rolls in from afar and ends exactly at the pose", () => {
+    const [to, out] = [pose(20, 170, 1.4), pose(0, 0)];
+    entrancePose(to, 0, out);
+    expect(out.zoom).toBeLessThan(to.zoom);
+    expect(Math.abs(wrapLon(out.lon - to.lon))).toBeGreaterThan(20);
+    entrancePose(to, 1, out);
+    expect(out.lat).toBeCloseTo(to.lat, 9);
+    expect(wrapLon(out.lon - to.lon)).toBeCloseTo(0, 9);
+    expect(out.zoom).toBeCloseTo(to.zoom, 9);
+  });
+
+  it("goes only a little too far before it settles", () => {
+    const [to, out] = [pose(20, -30), pose(0, 0)];
+    let nearest = 0;
+    for (let i = 0; i <= 100; i++) {
+      entrancePose(to, i / 100, out);
+      nearest = Math.max(nearest, out.zoom);
+    }
+    expect(nearest).toBeGreaterThan(1);
+    expect(nearest).toBeLessThan(1.06);
+  });
+});
+
+it("is idle while it only spins, so that frames can be fewer", () => {
+  const rig = new CameraRig();
+  rig.spinning = true;
+  run(rig, 10_000);
+  expect(rig.idle).toBe(true);
+  rig.flyTo(pose(0, 90));
+  expect(rig.idle).toBe(false);
+});
+
+it("knows the zoom it is on the way to", () => {
+  const rig = still();
+  rig.nudge({ zoom: 2 });
+  expect(rig.pose.zoom).toBe(1);
+  expect(rig.wantedZoom).toBe(2);
+  rig.flyTo({ lat: 10, lon: 10 });
+  run(rig, 3000);
+  expect(rig.pose.zoom).toBeCloseTo(2, 6);
+});
+
+it("keeps a place that it turns to well inside the picture", () => {
+  const view = new View();
+  const inset = { left: 0, right: 0, top: 0, bottom: 0 };
+  for (const zoom of [0.7, 1, 1.4, 1.8, 2.5, 5]) {
+    for (const lat of [-54, -34, 1, 40, 51, 64, 78]) {
+      const from = pose(latitudeFacing(lat, zoom), 0, zoom);
+      view.update(from, 1440, 900, inset, 1);
+      const seen = view.project(toVector(lat, 0), { x: 0, y: 0, depth: 0 });
+      expect(seen.y).toBeGreaterThan(130);
+      expect(seen.y).toBeLessThan(800);
+    }
+  }
 });

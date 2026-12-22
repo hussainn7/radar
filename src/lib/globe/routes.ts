@@ -14,6 +14,7 @@ import { LaneSpreader } from "./lanes";
 import type { ArcInstance, ArcLayer } from "./layers/arcs";
 import type { MarkerLayer } from "./layers/markers";
 import { SlotTable } from "./slots";
+import { COLORS, NEUTRAL, parseColor, type Rgb } from "./style";
 
 /** Arcs to one place also differ in height, so they part from the side too. */
 const STACK_STEP = 0.13;
@@ -22,6 +23,9 @@ const STACK_TOTAL = 0.7;
 const LANE_GAP = 0.04;
 const LANES_TOTAL = 5;
 const EASE = 9;
+/** Up to this many arcs and pins have their full size. */
+const ROOMY_ARCS = 40;
+const ROOMY_PINS = 36;
 
 const DIMMED = 0;
 const ASIDE = 0.35;
@@ -33,6 +37,7 @@ export interface RouteSlot extends ArcInstance {
   id: string;
   appId: string;
   placeId: string;
+  connections: number;
   lat: number;
   lon: number;
   place: Vec3;
@@ -49,6 +54,8 @@ export interface RouteSlot extends ArcInstance {
 export interface PlaceSlot {
   id: string;
   place: Vec3;
+  /** That of the route that matters most here. */
+  color: Rgb;
   /** Connections, each counted by its presence. */
   weight: number;
   radius: number;
@@ -70,13 +77,21 @@ export class RouteSet {
   frame: OriginFrame = originFrame({ kind: "neutral" });
   isolatedAppId: string | null = null;
   selectedRouteId: string | null = null;
-  /** Whether any arc has a moving head. */
+  /** Whether anything hops along an arc. */
   flowing = false;
+  /** Whether the last `apply` brought anything new. */
+  changed = false;
 
   private origin: Origin | null = null;
   private hovered: GlobePick = null;
   private readonly lanes = new LaneSpreader();
   private readonly order: RouteSlot[] = [];
+  /** Indices in the order of drawing: what matters most comes last. */
+  private readonly routeOrder: number[] = [];
+  private readonly placeOrder: number[] = [];
+  private arrived = 1;
+  private readonly leading: (RouteSlot | null)[] = [];
+  private colors: GlobeView["colors"] = null;
   private readonly azimuths: number[] = [];
   private readonly offsets: number[] = [];
   private arcsDirty = true;
@@ -96,8 +111,13 @@ export class RouteSet {
       this.arcs.setOrigin(this.frame);
       this.markers.setOrigin(this.frame);
     }
+    this.changed =
+      originMoved ||
+      this.isolatedAppId !== view.isolatedAppId ||
+      this.selectedRouteId !== view.selectedRouteId;
     this.isolatedAppId = view.isolatedAppId;
     this.selectedRouteId = view.selectedRouteId;
+    this.colors = view.colors;
 
     const before = this.routeTable.size;
     let reordered = originMoved;
@@ -110,16 +130,29 @@ export class RouteSet {
     }
     this.routeTable.sweep(this.freeRoute);
     this.placeTable.sweep(this.freePlace);
-    if (reordered || this.routeTable.size !== before)
+    if (reordered || this.routeTable.size !== before) {
+      this.changed = true;
       this.assignLanes(originMoved);
-    this.retarget();
-    this.arcsDirty = this.markersDirty = true;
+    }
+    if (this.changed) {
+      this.resize();
+      this.retarget();
+      this.arcsDirty = this.markersDirty = true;
+    }
     return originMoved;
   }
 
   setHover(pick: GlobePick): void {
     this.hovered = pick;
     this.retarget();
+    this.arcsDirty = this.markersDirty = true;
+  }
+
+  /** 0 to 1: scales the presence of every place, to let all pins fall in. */
+  setArrived(arrived: number): void {
+    if (this.arrived === arrived) return;
+    this.arrived = arrived;
+    this.markersDirty = true;
   }
 
   /** Returns whether anything still eases. */
@@ -149,6 +182,7 @@ export class RouteSet {
     }
     for (let i = 0; i < this.placeTable.high; i++) {
       const slot = this.places[i]!;
+      if (this.placeTable.keyAt(i) === null) continue;
       if (slot.focus === slot.wantedFocus) continue;
       slot.focus = immediate
         ? slot.wantedFocus
@@ -164,8 +198,9 @@ export class RouteSet {
       const count = this.routeTable.high;
       this.arcs.reserve(count);
       for (let i = 0; i < count; i++) {
-        if (this.routeTable.keyAt(i) === null) this.arcs.clear(i);
-        else this.arcs.write(i, this.routes[i]!);
+        const index = this.routeOrder[i]!;
+        if (this.routeTable.keyAt(index) === null) this.arcs.clear(i);
+        else this.arcs.write(i, this.routes[index]!);
       }
       this.arcs.commit(count);
       this.arcsDirty = false;
@@ -174,9 +209,13 @@ export class RouteSet {
       const count = this.placeTable.high;
       this.markers.reservePlaces(count);
       for (let i = 0; i < count; i++) {
-        const { place, radius, presence, focus } = this.places[i]!;
-        if (this.placeTable.keyAt(i) === null) this.markers.clear(i);
-        else this.markers.write(i, place, radius, presence, focus);
+        const index = this.placeOrder[i]!;
+        const { place, radius, presence, focus, color } = this.places[index]!;
+        if (this.placeTable.keyAt(index) === null) this.markers.clear(i);
+        else {
+          const there = presence * this.arrived;
+          this.markers.write(i, place, radius, there, focus, color);
+        }
       }
       this.markers.commitPlaces(count);
       this.markersDirty = false;
@@ -224,11 +263,24 @@ export class RouteSet {
       spreadArc(slot, slot.curve.bow, slot.rise);
       slot.azimuth = azimuth(this.frame, slot.curve);
     }
+    const presence = clamp(route.presence, 0, 1);
+    const color = this.colors
+      ? parseColor(this.colors.get(route.appId))
+      : COLORS[route.direction];
+    if (
+      slot.color !== color ||
+      slot.presence !== presence ||
+      slot.connections !== route.connections ||
+      slot.direction !== route.direction
+    ) {
+      this.changed = true;
+    }
     slot.appId = route.appId;
     slot.placeId = route.placeId;
     slot.direction = route.direction;
-    slot.presence = clamp(route.presence, 0, 1);
-    slot.width = clamp(1.15 + 0.3 * Math.log2(route.connections), 1.15, 2.4);
+    slot.connections = route.connections;
+    slot.presence = presence;
+    slot.color = color;
     if (slot.direction !== "unknown" && slot.presence > 0) this.flowing = true;
 
     const at = this.placeTable.claim(route.placeId);
@@ -241,21 +293,33 @@ export class RouteSet {
     toVector(route.lat, route.lon, place.place);
     place.weight += route.connections * slot.presence;
     place.presence = Math.max(place.presence, slot.presence);
-    place.radius = clamp(1.35 + 0.65 * Math.log2(1 + place.weight), 1.6, 5);
     return fresh || moved;
   }
 
   private readonly freeRoute = (index: number): void => {
     this.routes[index]!.id = "";
-    this.arcs.clear(index);
   };
 
   private readonly freePlace = (index: number): void => {
     const place = this.places[index]!;
     place.id = "";
     place.focus = place.wantedFocus;
-    this.markers.clear(index);
   };
+
+  /** Arcs and pins grow with their connections, and shrink in a crowd. */
+  private resize(): void {
+    const arcs = crowding(this.routeTable.size, ROOMY_ARCS, 0.45);
+    for (let i = 0; i < this.routeTable.high; i++) {
+      const slot = this.routes[i]!;
+      slot.width = arcs * clamp(4 + 0.55 * Math.log2(slot.connections), 4, 6.2);
+    }
+    const pins = crowding(this.placeTable.size, ROOMY_PINS, 0.4);
+    for (let i = 0; i < this.placeTable.high; i++) {
+      const slot = this.places[i]!;
+      slot.radius =
+        pins * clamp(6.2 + 1.35 * Math.log2(1 + slot.weight), 7, 12);
+    }
+  }
 
   /** Spreads arcs that leave the origin in nearly the same direction. */
   private assignLanes(originMoved: boolean): void {
@@ -294,22 +358,47 @@ export class RouteSet {
   }
 
   private retarget(): void {
+    const { leading, routeOrder, placeOrder } = this;
     for (let i = 0; i < this.placeTable.high; i++) {
       this.places[i]!.wantedFocus = DIMMED;
+      leading[i] = null;
     }
     for (let i = 0; i < this.routeTable.high; i++) {
       if (this.routeTable.keyAt(i) === null) continue;
       const slot = this.routes[i]!;
       slot.wantedFocus = this.focusOf(slot);
       if (Number.isNaN(slot.focus)) slot.focus = slot.wantedFocus;
-      const place = this.place(slot.placeId)!;
+      const at = this.placeTable.indexOf(slot.placeId)!;
+      const place = this.places[at]!;
       place.wantedFocus = Math.max(place.wantedFocus, slot.wantedFocus);
+      const lead = leading[at];
+      if (!lead || byImportance(slot, lead) > 0) {
+        leading[at] = slot;
+        place.color = slot.color;
+      }
     }
     for (let i = 0; i < this.placeTable.high; i++) {
       const place = this.places[i]!;
       if (Number.isNaN(place.focus)) place.focus = place.wantedFocus;
     }
+    fillOrder(routeOrder, this.routeTable.high);
+    routeOrder.sort(this.routesByImportance);
+    fillOrder(placeOrder, this.placeTable.high);
+    placeOrder.sort(this.placesByDepth);
   }
+
+  private readonly routesByImportance = (a: number, b: number): number =>
+    byImportance(this.routes[a]!, this.routes[b]!);
+
+  /** Pins farther south stand in front of those behind them. */
+  private readonly placesByDepth = (a: number, b: number): number => {
+    const [one, two] = [this.places[a]!, this.places[b]!];
+    return (
+      one.wantedFocus - two.wantedFocus ||
+      two.place.y - one.place.y ||
+      compare(one.id, two.id)
+    );
+  };
 
   private focusOf(slot: RouteSlot): number {
     if (slot.id === this.selectedRouteId) return SELECTED;
@@ -333,6 +422,20 @@ function spreadArc(slot: RouteSlot, bow: number, rise: number): void {
   slot.curve.height = slot.baseHeight * (1 + rise);
 }
 
+/** 1 with room for all, then falling with the number, as a power of it. */
+export const crowding = (count: number, roomy: number, power: number): number =>
+  Math.min(1, (roomy / Math.max(1, count)) ** power);
+
+function fillOrder(order: number[], count: number): void {
+  order.length = count;
+  for (let i = 0; i < count; i++) order[i] = i;
+}
+
+const byImportance = (a: RouteSlot, b: RouteSlot): number =>
+  a.wantedFocus - b.wantedFocus ||
+  a.connections - b.connections ||
+  compare(b.id, a.id);
+
 const byAzimuth = (a: RouteSlot, b: RouteSlot): number =>
   a.azimuth - b.azimuth ||
   a.curve.angle - b.curve.angle ||
@@ -341,13 +444,17 @@ const byAzimuth = (a: RouteSlot, b: RouteSlot): number =>
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** FNV-1a, so an arc's rhythm is the same in every run. */
-function seedOf(id: string): number {
+/** From the id, so an arc's rhythm is the same in every run. */
+export function seedOf(id: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < id.length; i++) {
     hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193);
   }
-  return (hash >>> 0) / 2 ** 32;
+  // FNV-1a alone gives neighbours to ids that differ only at their end, and
+  // then arcs side by side would hop in step.
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 2 ** 32;
 }
 
 const newRouteSlot = (): RouteSlot => ({
@@ -361,6 +468,8 @@ const newRouteSlot = (): RouteSlot => ({
   baseHeight: 0,
   azimuth: 0,
   direction: "unknown",
+  color: NEUTRAL,
+  connections: 0,
   width: 1,
   seed: 0,
   presence: 0,
@@ -374,6 +483,7 @@ const newRouteSlot = (): RouteSlot => ({
 const newPlaceSlot = (): PlaceSlot => ({
   id: "",
   place: vec3(),
+  color: NEUTRAL,
   weight: 0,
   radius: 2,
   presence: 0,

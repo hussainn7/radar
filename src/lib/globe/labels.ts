@@ -1,8 +1,8 @@
-import { COLORS } from "./style";
+import { COLORS, cssColor } from "./style";
 import type { View } from "./view";
 
 const LIMIT = 10;
-const GAP = 11;
+const MOST_OBSTACLES = 64;
 const MARGIN = 8;
 
 export interface Box {
@@ -12,15 +12,18 @@ export interface Box {
   height: number;
 }
 
+const newBox = (): Box => ({ x: 0, y: 0, width: 0, height: 0 });
+
 export type Side = "right" | "left" | "above" | "below";
 
 const SIDES: readonly Side[] = ["right", "left", "above", "below"];
 
-/** Top left corner of a label beside its anchor. */
+/** Top left corner of a label `gap` pixels beside its anchor. */
 export function besideAnchor(
   side: Side,
   x: number,
   y: number,
+  gap: number,
   width: number,
   height: number,
   out: Box,
@@ -29,15 +32,15 @@ export function besideAnchor(
   out.height = height;
   out.x =
     side === "right"
-      ? x + GAP
+      ? x + gap
       : side === "left"
-        ? x - GAP - width
+        ? x - gap - width
         : x - width / 2;
   out.y =
     side === "above"
-      ? y - GAP - height
+      ? y - gap - height
       : side === "below"
-        ? y + GAP
+        ? y + gap
         : y - height / 2;
   return out;
 }
@@ -74,7 +77,9 @@ interface Label {
 export class LabelLayer {
   readonly root: HTMLElement;
   private readonly pool: Label[] = [];
-  private readonly bounds: Box = { x: 0, y: 0, width: 0, height: 0 };
+  private readonly bounds = newBox();
+  private readonly obstacles: Box[] = [];
+  private blocked = 0;
   private used = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -107,7 +112,7 @@ export class LabelLayer {
     view: View,
     inset: { left: number; right: number; top: number; bottom: number },
   ): void {
-    this.used = 0;
+    this.used = this.blocked = 0;
     this.bounds.x = inset.left + MARGIN;
     this.bounds.y = inset.top + MARGIN;
     this.bounds.width = view.width - inset.left - inset.right - 2 * MARGIN;
@@ -118,27 +123,40 @@ export class LabelLayer {
     return this.used >= LIMIT;
   }
 
-  /** `visible` is false for a place on the far side. */
+  /** Something that labels should not cover, if they can help it. */
+  avoid(x: number, y: number, radius: number): void {
+    if (this.blocked >= MOST_OBSTACLES) return;
+    const box = (this.obstacles[this.blocked++] ??= newBox());
+    box.x = x - radius;
+    box.y = y - radius;
+    box.width = box.height = 2 * radius;
+  }
+
+  /**
+   * `gap` is the room to leave around the anchor. `visible` is false for a place
+   * on the far side.
+   */
   add(
     key: string,
     text: string,
     x: number,
     y: number,
+    gap: number,
     visible: boolean,
-    outward: "left" | "right",
+    preferred: Side,
   ): void {
     if (this.full) return;
     const label = this.take(key);
     if (label.text !== text) {
       label.text = text;
-      label.element.textContent = text;
+      write(label.element, text);
       label.width = label.element.offsetWidth;
       label.height = label.element.offsetHeight;
     }
-    const side = visible ? this.freeSide(label, x, y, outward) : null;
+    const side = visible ? this.freeSide(label, x, y, gap, preferred) : null;
     if (side) {
       label.side = side;
-      besideAnchor(side, x, y, label.width, label.height, label.box);
+      besideAnchor(side, x, y, gap, label.width, label.height, label.box);
       label.element.style.transform = `translate3d(${label.box.x.toFixed(2)}px, ${label.box.y.toFixed(2)}px, 0)`;
     }
     this.show(label, side !== null);
@@ -158,25 +176,45 @@ export class LabelLayer {
     this.root.remove();
   }
 
-  /** Keeps the side it had for as long as that works, so labels do not hop. */
+  /**
+   * Keeps the side it had for as long as that works, so labels do not hop. A
+   * side that covers an obstacle is better than none.
+   */
   private freeSide(
     label: Label,
     x: number,
     y: number,
-    outward: "left" | "right",
+    gap: number,
+    preferred: Side,
   ): Side | null {
-    if (label.side && this.fits(label, label.side, x, y)) return label.side;
-    if (this.fits(label, outward, x, y)) return outward;
-    for (const side of SIDES) if (this.fits(label, side, x, y)) return side;
+    for (const strict of [true, false]) {
+      const { side } = label;
+      if (side && this.fits(label, side, x, y, gap, strict)) return side;
+      if (this.fits(label, preferred, x, y, gap, strict)) return preferred;
+      for (const other of SIDES) {
+        if (this.fits(label, other, x, y, gap, strict)) return other;
+      }
+    }
     return null;
   }
 
-  private fits(label: Label, side: Side, x: number, y: number): boolean {
-    const box = besideAnchor(side, x, y, label.width, label.height, label.box);
+  private fits(
+    label: Label,
+    side: Side,
+    x: number,
+    y: number,
+    gap: number,
+    strict: boolean,
+  ): boolean {
+    const { width, height, box } = label;
+    besideAnchor(side, x, y, gap, width, height, box);
     if (!within(box, this.bounds)) return false;
     for (let i = 0; i < this.used - 1; i++) {
       const other = this.pool[i]!;
       if (other.shown && overlaps(box, other.box)) return false;
+    }
+    for (let i = 0; strict && i < this.blocked; i++) {
+      if (overlaps(box, this.obstacles[i]!, 0)) return false;
     }
     return true;
   }
@@ -208,23 +246,25 @@ export class LabelLayer {
 
   private create(): Label {
     const element = document.createElement("div");
-    const ink = cssColor(COLORS.marker);
-    const ground = cssColor(COLORS.background);
     Object.assign(element.style, {
       position: "absolute",
       left: "0",
       top: "0",
+      display: "flex",
+      alignItems: "center",
+      gap: "4px",
+      padding: "3px 10px 4px",
+      border: `2px solid ${cssColor(COLORS.ink)}`,
+      borderRadius: "11px",
       opacity: "0",
-      color: ink,
-      fontFamily: "inherit",
-      fontSize: "12px",
-      fontWeight: "500",
-      lineHeight: "16px",
-      letterSpacing: "0.01em",
+      color: cssColor(COLORS.text),
+      background: cssColor(COLORS.panel),
+      fontFamily: '"SF Pro Rounded", ui-rounded, system-ui, sans-serif',
+      fontSize: "13px",
+      fontWeight: "700",
+      lineHeight: "18px",
       whiteSpace: "nowrap",
       willChange: "transform, opacity",
-      // A dark outline cuts the text free of the lines behind it.
-      textShadow: [1, 1, 2, 3].map((r) => `0 0 ${r}px ${ground}`).join(", "),
       transition: "opacity var(--globe-label-fade, 160ms) ease-out",
     });
     this.root.append(element);
@@ -236,10 +276,24 @@ export class LabelLayer {
       shown: false,
       width: 0,
       height: 0,
-      box: { x: 0, y: 0, width: 0, height: 0 },
+      box: newBox(),
     };
   }
 }
 
-const cssColor = (rgb: readonly number[]): string =>
-  `rgb(${rgb.map((c) => Math.round(c * 255)).join(" ")})`;
+/** A flag is a pair of these. */
+const FLAG = /^\p{Regional_Indicator}{2}/u;
+
+/** A flag at the beginning gets its own box, a little larger than the text. */
+function write(element: HTMLElement, text: string): void {
+  const [flag] = FLAG.exec(text) ?? [];
+  if (!flag) {
+    element.textContent = text;
+    return;
+  }
+  const picture = document.createElement("span");
+  picture.textContent = flag;
+  // The picture has empty space on both sides.
+  Object.assign(picture.style, { fontSize: "16px", margin: "0 -3px 0 -2px" });
+  element.replaceChildren(picture, text.slice(flag.length).trimStart());
+}

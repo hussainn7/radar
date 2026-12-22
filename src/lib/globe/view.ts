@@ -24,9 +24,9 @@ export interface ScreenPoint {
 /** Camera distance in Earth radii at zoom 1. A long lens keeps it calm. */
 const DISTANCE = 6.5;
 /** Globe radius as a share of the smaller free side. */
-const FILL = 0.385;
+const FILL = 0.375;
 /** How far below the centre the globe sits, to make room for the hub. */
-const SINK = 0.125;
+const SINK = 0.14;
 /** Panels never leave less than this many pixels to the globe. */
 const SMALLEST_SIDE = 160;
 
@@ -43,6 +43,8 @@ export class View {
   focal = 1;
   /** Apparent radius of the globe. */
   radius = 1;
+  /** Scale of arcs and pins: they grow with the globe, but much less. */
+  detail = 1;
   distance = DISTANCE;
   readonly eye = vec3(0, 0, DISTANCE);
   readonly right = vec3(1, 0, 0);
@@ -66,6 +68,7 @@ export class View {
     );
     const base = FILL * Math.min(freeWidth, freeHeight * 1.02);
     this.radius = base * pose.zoom;
+    this.detail = clamp((this.radius / 340) ** 0.28, 0.75, 1.5);
     // Zooming both approaches and lengthens the lens, so that arcs above the
     // surface never reach the camera.
     this.distance = 1 + (DISTANCE - 1) * pose.zoom ** -0.6;
