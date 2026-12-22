@@ -1,18 +1,31 @@
 //! Offline geolocation. Two readers implement [`radar_protocol::GeoLookup`]:
 //! [`Bundled`] for the compact database shipped with Radar and [`Mmdb`] for a
-//! MaxMind DB file the user imports. Neither ever touches the network.
+//! MaxMind DB file the user imports. [`WithCompanies`] adds who runs a network
+//! to either. None of them ever touches the network.
 
 mod bundled;
+mod companies;
 mod countries;
 mod format;
 mod mmdb;
 
 pub use bundled::Bundled;
+pub use companies::{Companies, WithCompanies};
 pub use countries::{Country, country};
-pub use format::{About, Builder, PlaceRow};
+pub use format::{About, Builder, CompanyRow, PlaceRow};
 pub use mmdb::Mmdb;
 
 use radar_protocol::{Place, PlacePrecision};
+
+/// Larger than any file the build tools write.
+const MAX_FILE: u64 = 64 * 1024 * 1024;
+
+fn open(path: &std::path::Path) -> Result<Vec<u8>, GeoError> {
+    if std::fs::metadata(path)?.len() > MAX_FILE {
+        return Err(GeoError::damaged("it is too large"));
+    }
+    Ok(std::fs::read(path)?)
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum GeoError {

@@ -98,6 +98,7 @@ export function record(
     interface: "en0",
     scope: "public",
     placeId: null,
+    company: null,
     firstSeen: 0,
     preexisting: false,
     ended: null,
@@ -115,6 +116,7 @@ export function bucket(
   apps: Group[],
   change: Partial<ActivityBucket> = {},
   countries: Group[] = [],
+  companies: Group[] = [],
 ): ActivityBucket {
   return {
     start,
@@ -127,6 +129,7 @@ export function bucket(
     endpoints: apps.length,
     apps: apps.map(group),
     countries: countries.map(group),
+    companies: companies.map(group),
     ...change,
   };
 }

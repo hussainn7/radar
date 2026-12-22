@@ -43,6 +43,7 @@ function connection(
     interface: "en0",
     scope: "public",
     placeId: null,
+    company: null,
     firstSeen: 10_000,
     preexisting: false,
     ended: null,

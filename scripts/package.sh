@@ -33,7 +33,9 @@ if [ -n "$identity" ] && [ "$identity" != - ]; then
 fi
 need_cargo
 [ -d node_modules ] || npm ci --no-audit --no-fund
-[ -f assets/geo/radar-geo.bin ] || die "assets/geo/radar-geo.bin is missing. See docs/DATA.md."
+for file in radar-geo radar-companies; do
+  [ -f "assets/geo/$file.bin" ] || die "assets/geo/$file.bin is missing. See docs/DATA.md."
+done
 
 echo "== Notices"
 scripts/third-party-notices.sh THIRD_PARTY_NOTICES.md
@@ -113,7 +115,7 @@ ok "No file contains a path of the Mac it was built on."
 [ "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.hussainn7.radar ] ||
   die "Info.plist has another identifier."
 ok "Info.plist says macOS $minimum and com.hussainn7.radar, version $version."
-for file in LICENSE THIRD_PARTY_NOTICES.md geo/radar-geo.bin; do
+for file in LICENSE THIRD_PARTY_NOTICES.md geo/radar-geo.bin geo/radar-companies.bin; do
   [ -s "$shipped/Contents/Resources/$file" ] || die "$file is missing from the app."
 done
 ok "Licence, notices and location database are inside."

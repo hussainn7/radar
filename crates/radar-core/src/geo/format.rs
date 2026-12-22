@@ -1,25 +1,28 @@
-//! The file format of the bundled database, both directions.
+//! The file format of the bundled databases, both directions.
 //!
 //! ```text
-//! header   "RADARGEO", then u32 LE: version, text length, IPv4 blocks,
+//! header   magic (8 bytes), then u32 LE: version, text length, IPv4 blocks,
 //!          IPv6 blocks, IPv4 data length, IPv6 data length
-//! text     UTF-8 lines: name, build month, attribution, then one line per
-//!          place: country code, region, latitude, longitude (tab separated)
+//! text     UTF-8 lines: name, build month, attribution, then the rows
 //! index    per block: first address (u32 or u128 LE), data offset (u32 LE)
-//! data     per range: length, place
+//! data     per range: length, row
 //! ```
+//!
+//! | File | Magic | A row |
+//! | --- | --- | --- |
+//! | places | `RADARGEO` | country code, region, latitude, longitude, tab separated |
+//! | companies | `RADARORG` | name |
 //!
 //! Ranges follow each other without holes, so only their lengths are stored. A
 //! length is one byte `n < 128` for 2^n addresses, or `128 + n` and a varint
-//! `m` for `m * 2^n`. A place is a varint: 0 for none, 1 for the place of the
-//! range before the previous one in the same block, `n + 2` for place `n`.
+//! `m` for `m * 2^n`. A row is a varint: 0 for none, 1 for the row of the range
+//! before the previous one in the same block, `n + 2` for row `n`.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
 
 use super::GeoError;
 
-const MAGIC: &[u8; 8] = b"RADARGEO";
 const VERSION: u32 = 1;
 const HEADER: usize = 32;
 /// Ranges per block. A lookup decodes at most this many.
@@ -27,7 +30,33 @@ const BLOCK: usize = 128;
 const V4_ENTRY: usize = 8;
 const V6_ENTRY: usize = 20;
 /// Limits what a damaged header can make the reader do.
-const MAX_PLACES: usize = 60_000;
+const MAX_ROWS: usize = 100_000;
+
+/// What a range stands for.
+pub trait Row: Sized {
+    const MAGIC: &'static [u8; 8];
+    /// For messages: "it is not a Radar ... database".
+    const KIND: &'static str;
+    fn parse(line: &str) -> Option<Self>;
+    fn line(&self) -> String;
+}
+
+/// The organisation that runs a network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompanyRow(pub String);
+
+impl Row for CompanyRow {
+    const MAGIC: &'static [u8; 8] = b"RADARORG";
+    const KIND: &'static str = "company";
+
+    fn parse(line: &str) -> Option<Self> {
+        (!line.trim().is_empty()).then(|| Self(line.to_owned()))
+    }
+
+    fn line(&self) -> String {
+        self.0.clone()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlaceRow {
@@ -36,6 +65,32 @@ pub struct PlaceRow {
     pub region: String,
     pub lat: f64,
     pub lon: f64,
+}
+
+impl Row for PlaceRow {
+    const MAGIC: &'static [u8; 8] = b"RADARGEO";
+    const KIND: &'static str = "location";
+
+    fn parse(line: &str) -> Option<Self> {
+        let mut fields = line.split('\t');
+        let row = Self {
+            country: fields.next()?.to_owned(),
+            region: fields.next()?.to_owned(),
+            lat: fields.next()?.parse().ok()?,
+            lon: fields.next()?.parse().ok()?,
+        };
+        let valid = fields.next().is_none()
+            && row.country.len() == 2
+            && super::valid_position(row.lat, row.lon);
+        valid.then_some(row)
+    }
+
+    fn line(&self) -> String {
+        format!(
+            "{}\t{}\t{}\t{}",
+            self.country, self.region, self.lat, self.lon
+        )
+    }
 }
 
 /// What is written into the header for the reader to show.
@@ -54,18 +109,19 @@ struct Table {
 }
 
 /// A parsed file. Everything was checked when it was opened.
-pub struct File {
+pub struct File<R> {
     bytes: Vec<u8>,
     v4: Table,
     v6: Table,
     pub about: About,
-    pub places: Vec<PlaceRow>,
+    pub rows: Vec<R>,
 }
 
-impl File {
+impl<R: Row> File<R> {
     pub fn parse(bytes: Vec<u8>) -> Result<Self, GeoError> {
-        if bytes.get(..8) != Some(MAGIC) {
-            return Err(GeoError::damaged("it is not a Radar location database"));
+        if bytes.get(..8) != Some(R::MAGIC) {
+            let reason = format!("it is not a Radar {} database", R::KIND);
+            return Err(GeoError::damaged(&reason));
         }
         let mut header = [0usize; 6];
         for (i, field) in header.iter_mut().enumerate() {
@@ -87,7 +143,7 @@ impl File {
         }
         let text = std::str::from_utf8(&bytes[HEADER..v4_index])
             .map_err(|_| GeoError::damaged("its text is not UTF-8"))?;
-        let (about, places) = parse_text(text)?;
+        let (about, rows) = parse_text(text)?;
         let file = Self {
             v4: Table {
                 index: v4_index..v6_index,
@@ -100,7 +156,7 @@ impl File {
                 wide: true,
             },
             about,
-            places,
+            rows,
             bytes,
         };
         file.verify(&file.v4)?;
@@ -108,7 +164,7 @@ impl File {
         Ok(file)
     }
 
-    /// Index into `places`.
+    /// Index into `rows`.
     pub fn find(&self, ip: IpAddr) -> Option<usize> {
         let (table, key) = match ip {
             IpAddr::V4(v4) => (&self.v4, u128::from(u32::from(v4))),
@@ -125,10 +181,10 @@ impl File {
         }
         let (mut at, data) = self.block(table, low.checked_sub(1)?)?;
         let mut ranges = Ranges::new(data);
-        while let Some((length, place)) = ranges.next()? {
+        while let Some((length, row)) = ranges.next()? {
             at = at.checked_add(length)?;
             if key < at {
-                return place;
+                return row;
             }
         }
         None
@@ -160,13 +216,10 @@ impl File {
             let mut end = first;
             let mut ranges = Ranges::new(data);
             let mut count = 0;
-            while let Some((length, place)) = ranges.next().ok_or_else(broken)? {
+            while let Some((length, row)) = ranges.next().ok_or_else(broken)? {
                 end = end.checked_add(length).ok_or_else(broken)?;
                 count += 1;
-                if end > limit
-                    || count > BLOCK
-                    || place.is_some_and(|place| place >= self.places.len())
-                {
+                if end > limit || count > BLOCK || row.is_some_and(|row| row >= self.rows.len()) {
                     return Err(broken());
                 }
             }
@@ -189,42 +242,28 @@ impl Table {
     }
 }
 
-fn parse_text(text: &str) -> Result<(About, Vec<PlaceRow>), GeoError> {
+fn parse_text<R: Row>(text: &str) -> Result<(About, Vec<R>), GeoError> {
     let mut lines = text.lines();
     let mut line = || lines.next().map(str::to_owned);
     let (Some(name), Some(built), Some(attribution)) = (line(), line(), line()) else {
         return Err(GeoError::truncated());
     };
-    let places = lines
-        .take(MAX_PLACES)
-        .map(parse_place)
+    let rows = lines
+        .take(MAX_ROWS)
+        .map(R::parse)
         .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| GeoError::damaged("one of its places is invalid"))?;
+        .ok_or_else(|| GeoError::damaged("one of its entries is invalid"))?;
     let about = About {
         name,
         built,
         attribution,
     };
-    Ok((about, places))
-}
-
-fn parse_place(line: &str) -> Option<PlaceRow> {
-    let mut fields = line.split('\t');
-    let row = PlaceRow {
-        country: fields.next()?.to_owned(),
-        region: fields.next()?.to_owned(),
-        lat: fields.next()?.parse().ok()?,
-        lon: fields.next()?.parse().ok()?,
-    };
-    let valid = fields.next().is_none()
-        && row.country.len() == 2
-        && super::valid_position(row.lat, row.lon);
-    valid.then_some(row)
+    Ok((about, rows))
 }
 
 struct Ranges<'a> {
     data: &'a [u8],
-    /// The two newest places, newest last.
+    /// The two newest rows, newest last.
     recent: [Option<Option<usize>>; 2],
 }
 
@@ -236,7 +275,7 @@ impl<'a> Ranges<'a> {
         }
     }
 
-    /// Length and place of the next range. `Some(None)` at the end, `None` if
+    /// Length and row of the next range. `Some(None)` at the end, `None` if
     /// the data is invalid.
     #[allow(clippy::type_complexity)]
     fn next(&mut self) -> Option<Option<(u128, Option<usize>)>> {
@@ -247,13 +286,13 @@ impl<'a> Ranges<'a> {
         let shift = u32::from(code & 0x7f);
         let factor = if code < 0x80 { 1 } else { self.varint()? };
         let length = factor.checked_mul(1u128 << shift).filter(|n| *n > 0)?;
-        let place = match self.varint()? {
+        let row = match self.varint()? {
             0 => None,
             1 => self.recent[0]?,
             n => Some(usize::try_from(n - 2).ok()?),
         };
-        self.recent = [self.recent[1], Some(place)];
-        Some(Some((length, place)))
+        self.recent = [self.recent[1], Some(row)];
+        Some(Some((length, row)))
     }
 
     fn varint(&mut self) -> Option<u128> {
@@ -287,30 +326,39 @@ fn entry_at(index: &[u8], at: usize, wide: bool) -> Option<(u128, usize)> {
 
 /// Builds a file from ranges in ascending order. Used by the build tool and by
 /// tests.
-#[derive(Default)]
-pub struct Builder {
-    places: Vec<PlaceRow>,
+pub struct Builder<R> {
+    rows: Vec<R>,
     v4: Vec<Range>,
     v6: Vec<Range>,
+}
+
+impl<R> Default for Builder<R> {
+    fn default() -> Self {
+        Self {
+            rows: Vec::new(),
+            v4: Vec::new(),
+            v6: Vec::new(),
+        }
+    }
 }
 
 struct Range {
     start: u128,
     /// Last address, inclusive.
     end: u128,
-    place: Option<u32>,
+    row: Option<u32>,
 }
 
-impl Builder {
+impl<R: Row> Builder<R> {
     /// Returns the number to use in [`Builder::range`].
-    pub fn place(&mut self, row: PlaceRow) -> u32 {
-        self.places.push(row);
-        self.places.len() as u32 - 1
+    pub fn row(&mut self, row: R) -> u32 {
+        self.rows.push(row);
+        self.rows.len() as u32 - 1
     }
 
     /// Adds `start..=end`. Ranges must ascend and must not overlap. Holes are
-    /// kept as "unknown"; neighbours with the same place are merged.
-    pub fn range(&mut self, start: IpAddr, end: IpAddr, place: Option<u32>) -> Result<(), String> {
+    /// kept as "unknown"; neighbours with the same row are merged.
+    pub fn range(&mut self, start: IpAddr, end: IpAddr, row: Option<u32>) -> Result<(), String> {
         let (list, start, end) = match (start, end) {
             (IpAddr::V4(a), IpAddr::V4(b)) => (
                 &mut self.v4,
@@ -320,20 +368,20 @@ impl Builder {
             (IpAddr::V6(a), IpAddr::V6(b)) => (&mut self.v6, u128::from(a), u128::from(b)),
             _ => return Err("a range mixes IPv4 and IPv6".into()),
         };
-        if place.is_some() && end == u128::MAX {
-            return Err("the last IPv6 address cannot have a place".into());
+        if row.is_some() && end == u128::MAX {
+            return Err("the last IPv6 address cannot have a row".into());
         }
         if end < start || list.last().is_some_and(|last| last.end >= start) {
             return Err(format!("range {start:x} is out of order"));
         }
         if let Some(last) = list.last_mut()
-            && last.place == place
+            && last.row == row
             && last.end + 1 == start
         {
             last.end = end;
             return Ok(());
         }
-        list.push(Range { start, end, place });
+        list.push(Range { start, end, row });
         Ok(())
     }
 
@@ -343,29 +391,29 @@ impl Builder {
     }
 
     pub fn finish(self, about: &About) -> Vec<u8> {
-        // The most used places get the shortest codes.
+        // The most used rows get the shortest codes.
         let mut uses: HashMap<u32, usize> = HashMap::new();
         for range in self.v4.iter().chain(&self.v6) {
-            if let Some(place) = range.place {
-                *uses.entry(place).or_default() += 1;
+            if let Some(row) = range.row {
+                *uses.entry(row).or_default() += 1;
             }
         }
-        let mut order: Vec<u32> = (0..self.places.len() as u32).collect();
+        let mut order: Vec<u32> = (0..self.rows.len() as u32).collect();
         order.sort_by_key(|n| (std::cmp::Reverse(uses.get(n).copied().unwrap_or(0)), *n));
         let mut rank = vec![0u32; order.len()];
-        for (position, place) in order.iter().enumerate() {
-            rank[*place as usize] = position as u32;
+        for (position, row) in order.iter().enumerate() {
+            rank[*row as usize] = position as u32;
         }
 
         let mut text = format!("{}\n{}\n{}\n", about.name, about.built, about.attribution);
-        for place in order {
-            let p = &self.places[place as usize];
-            text += &format!("{}\t{}\t{}\t{}\n", p.country, p.region, p.lat, p.lon);
+        for row in order {
+            text += &self.rows[row as usize].line();
+            text.push('\n');
         }
         let (v4_index, v4_data) = encode(&self.v4, &rank, false);
         let (v6_index, v6_data) = encode(&self.v6, &rank, true);
 
-        let mut out = MAGIC.to_vec();
+        let mut out = R::MAGIC.to_vec();
         for field in [
             VERSION as usize,
             text.len(),
@@ -389,7 +437,7 @@ fn encode(ranges: &[Range], rank: &[u32], wide: bool) -> (Vec<u8>, Vec<u8>) {
     let mut recent = [None, None];
     let mut count = 0;
     let mut at = ranges.first().map_or(0, |range| range.start);
-    let mut push = |start: u128, length: u128, place: Option<u32>| {
+    let mut push = |start: u128, length: u128, row: Option<u32>| {
         if count % BLOCK == 0 {
             if wide {
                 index.extend(start.to_le_bytes());
@@ -407,23 +455,23 @@ fn encode(ranges: &[Range], rank: &[u32], wide: bool) -> (Vec<u8>, Vec<u8>) {
             data.push(0x80 | shift as u8);
             push_varint(&mut data, length >> shift);
         }
-        let code = match place {
+        let code = match row {
             None => 0,
-            place if recent[0] == Some(place) => 1,
-            Some(place) => u128::from(rank[place as usize]) + 2,
+            row if recent[0] == Some(row) => 1,
+            Some(row) => u128::from(rank[row as usize]) + 2,
         };
         push_varint(&mut data, code);
-        recent = [recent[1], Some(place)];
+        recent = [recent[1], Some(row)];
     };
     let known = ranges
         .iter()
-        .rposition(|r| r.place.is_some())
+        .rposition(|r| r.row.is_some())
         .map_or(0, |n| n + 1);
     for range in &ranges[..known] {
         if range.start > at {
             push(at, range.start - at, None);
         }
-        push(range.start, range.end - range.start + 1, range.place);
+        push(range.start, range.end - range.start + 1, range.row);
         at = range.end + 1;
     }
     (index, data)

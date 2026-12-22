@@ -326,11 +326,15 @@ impl Records {
         while self.evict_oldest().is_some() {}
     }
 
-    /// Looks every place up again.
-    pub fn replace_places(&mut self, lookup: impl Fn(&ConnectionRecord) -> Option<Place>) {
+    /// Looks every place and company up again.
+    pub fn relocate(
+        &mut self,
+        lookup: impl Fn(&ConnectionRecord) -> (Option<Place>, Option<String>),
+    ) {
         self.places.0.clear();
         for record in self.all.values_mut() {
-            let place = lookup(record);
+            let (place, company) = lookup(record);
+            record.company = company;
             record.place_id = place.as_ref().map(|p| p.id.clone());
             if let Some(place) = place {
                 let id = place.id.clone();

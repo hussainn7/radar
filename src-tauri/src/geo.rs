@@ -1,17 +1,19 @@
 //! Chooses the geolocation database: an imported one if present, otherwise the
-//! bundled one, otherwise none.
+//! bundled one, otherwise none. The bundled companies are added to either.
 
-use radar_core::geo::{Bundled, Mmdb};
+use radar_core::geo::{Bundled, Companies, Mmdb, WithCompanies};
 use radar_protocol::{GeoLookup, GeoStatus, NoGeo, Place};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::{fs, io};
 
 pub struct GeoFiles {
     /// `None` if the program runs outside its bundle.
     bundled: Option<PathBuf>,
     imported: PathBuf,
+    /// Read once, on first use.
+    companies: OnceLock<Option<Arc<Companies>>>,
 }
 
 impl GeoFiles {
@@ -19,10 +21,34 @@ impl GeoFiles {
         Self {
             bundled: resources.map(|path| path.join("geo/radar-geo.bin")),
             imported: data.join("geo/imported.mmdb"),
+            companies: OnceLock::new(),
         }
     }
 
     pub fn open(&self) -> Arc<dyn GeoLookup> {
+        let places = self.places();
+        match self.companies() {
+            Some(companies) => Arc::new(WithCompanies { places, companies }),
+            None => places,
+        }
+    }
+
+    /// Without them connections have no company, and nothing else is missing.
+    fn companies(&self) -> Option<Arc<Companies>> {
+        let read = || {
+            let file = self.bundled.as_ref()?.with_file_name("radar-companies.bin");
+            match Companies::open(&file) {
+                Ok(companies) => Some(Arc::new(companies)),
+                Err(error) => {
+                    eprintln!("companies: {error}");
+                    None
+                }
+            }
+        };
+        self.companies.get_or_init(read).clone()
+    }
+
+    fn places(&self) -> Arc<dyn GeoLookup> {
         if self.imported.exists() {
             // A broken import is reported, not silently replaced.
             return match Mmdb::open(&self.imported) {

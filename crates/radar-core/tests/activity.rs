@@ -36,6 +36,11 @@ fn sums(buckets: &[ActivityBucket]) -> (u64, u64) {
     })
 }
 
+fn company(host: u8) -> String {
+    let name = DemoGeo.company([192, 0, 2, host].into());
+    name.expect("a demo company")
+}
+
 fn country(host: u8) -> String {
     let place = DemoGeo.lookup([192, 0, 2, host].into());
     place.and_then(|p| p.country_code).expect("a demo country")
@@ -179,6 +184,9 @@ fn it_counts_connections_and_endpoints() {
     let expected: BTreeSet<String> = [1, 2, 3].map(country).into();
     let listed: BTreeSet<String> = bucket.countries.into_iter().map(|c| c.key).collect();
     assert_eq!(listed, expected);
+    let expected: BTreeSet<String> = [1, 2, 3].map(company).into();
+    let listed: BTreeSet<String> = bucket.companies.into_iter().map(|c| c.key).collect();
+    assert_eq!(listed, expected);
 }
 
 #[test]
@@ -271,6 +279,9 @@ fn a_new_location_database_counts_from_then_on() {
     assert_eq!(countries.len(), 1);
     assert_eq!(countries[0].key, country(1));
     assert_eq!(countries[0].endpoints, 1);
+    assert_eq!(newest(&engine).companies[0].key, company(1));
+    let shown = engine.snapshot().connections;
+    assert_eq!(shown[0].company.as_deref(), Some(company(1).as_str()));
 }
 
 #[test]

@@ -119,6 +119,10 @@ pub struct ConnectionRecord {
     pub scope: AddressScope,
     /// `None` keeps the endpoint in the list as unmapped.
     pub place_id: Option<String>,
+    /// Who runs the network of the endpoint, such as "Google". Not necessarily
+    /// who runs the service: many rent space at a few large companies.
+    #[serde(default)]
+    pub company: Option<String>,
     pub first_seen: Millis,
     /// Already open in the first sample, or in the first after a gap, so it
     /// started at some unknown time before `first_seen`.
@@ -212,12 +216,13 @@ pub enum GeoStatus {
     },
 }
 
-/// Traffic of one group (an app or a country) within an [`ActivityBucket`].
+/// Traffic of one group (an app, a country or a company) within an
+/// [`ActivityBucket`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GroupActivity {
-    /// App id or ISO country code.
+    /// App id, ISO country code or name of the company.
     pub key: String,
     pub bytes_in: u64,
     pub bytes_out: u64,
@@ -252,6 +257,9 @@ pub struct ActivityBucket {
     pub apps: Vec<GroupActivity>,
     /// Placed endpoints only, busiest first, capped.
     pub countries: Vec<GroupActivity>,
+    /// Endpoints with a known company only, busiest first, capped.
+    #[serde(default)]
+    pub companies: Vec<GroupActivity>,
 }
 
 /// Whether history is being written to disk.

@@ -3,14 +3,14 @@
 //! Only the newest bucket is still being counted. Older ones are kept as the
 //! finished message, so a sample costs one pass over the open sockets.
 
-use radar_protocol::{ActivityBucket, GroupActivity, Millis};
+use radar_protocol::{ActivityBucket, ConnectionRecord, GroupActivity, Millis};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{BuildHasherDefault, DefaultHasher, Hash, Hasher};
 
 pub const BUCKET_MS: u64 = 5_000;
 /// 30 minutes.
 pub const MAX_BUCKETS: usize = 360;
-/// Apps, and countries, listed per bucket.
+/// Apps, countries and companies listed per bucket.
 pub const MAX_GROUPS: usize = 32;
 
 /// A name reduced to a number, so that a sample hashes no text. Among 10,000
@@ -76,8 +76,9 @@ impl Bytes {
 pub struct Meter {
     app: Key,
     country: Option<Key>,
+    company: Option<Key>,
     endpoint: Key,
-    /// Number of the bucket that counted the endpoint for this app and country.
+    /// Number of the bucket that counted the endpoint for these groups.
     counted_in: u64,
     /// Not counted as a new connection yet.
     is_new: bool,
@@ -86,11 +87,13 @@ pub struct Meter {
 }
 
 impl Meter {
-    pub fn new(app_id: &str, country: Option<&str>, endpoint_id: &str, is_new: bool) -> Self {
+    /// `country` is the code of the country the record was placed in.
+    pub fn new(record: &ConnectionRecord, country: Option<&str>, is_new: bool) -> Self {
         Self {
-            app: Key::of(app_id),
+            app: Key::of(&record.app_id),
             country: country.map(Key::of),
-            endpoint: Key::of(endpoint_id),
+            company: record.company.as_deref().map(Key::of),
+            endpoint: Key::of(&record.endpoint_id),
             counted_in: 0,
             is_new,
             growth: Bytes::default(),
@@ -102,14 +105,20 @@ impl Meter {
         self.counted_in = 0;
     }
 
-    pub fn set_country(&mut self, country: Option<&str>) {
+    pub fn set_location(&mut self, country: Option<&str>, company: Option<&str>) {
         self.country = country.map(Key::of);
+        self.company = company.map(Key::of);
         self.counted_in = 0;
     }
 }
 
-/// App id and country code of a socket.
-pub type Names = (String, Option<String>);
+/// The names of the groups a socket belongs to.
+#[derive(Debug, Default)]
+pub struct Names {
+    pub app_id: String,
+    pub country: Option<String>,
+    pub company: Option<String>,
+}
 
 #[derive(Debug, Default)]
 struct Group {
@@ -130,6 +139,7 @@ struct Counting {
     all: Group,
     apps: Map<Group>,
     countries: Map<Group>,
+    companies: Map<Group>,
 }
 
 /// The part of the time since the previous sample that lies in one bucket.
@@ -172,8 +182,8 @@ impl Activity {
         self.bucket(bucket_of(now));
     }
 
-    /// Adds an open socket. `names` is only asked about an app or country that
-    /// is new to the bucket.
+    /// Adds an open socket. `names` is only asked about a group that is new to
+    /// the bucket.
     pub fn add(&mut self, meter: &mut Meter, names: &dyn Fn() -> Names) {
         let mut growth = std::mem::take(&mut meter.growth);
         if !growth.is_zero() {
@@ -231,10 +241,9 @@ impl Activity {
     pub fn finish(&mut self, untracked: u32) -> Vec<ActivityBucket> {
         if let Some(newest) = self.counting.last_mut() {
             newest.all.open_now += untracked;
-            let named = newest
-                .apps
-                .values_mut()
-                .chain(newest.countries.values_mut());
+            let named = (newest.apps.values_mut())
+                .chain(newest.countries.values_mut())
+                .chain(newest.companies.values_mut());
             for group in named.chain([&mut newest.all]) {
                 group.open_most = group.open_most.max(group.open_now);
                 group.open_now = 0;
@@ -276,6 +285,7 @@ impl Activity {
                 all: Group::default(),
                 apps: Map::default(),
                 countries: Map::default(),
+                companies: Map::default(),
             });
             self.counting.len() - 1
         });
@@ -284,7 +294,7 @@ impl Activity {
 }
 
 impl Counting {
-    /// The groups a socket belongs to: all, its app, its country.
+    /// The groups a socket belongs to: all, its app, its country, its company.
     fn groups(
         &mut self,
         meter: &Meter,
@@ -294,12 +304,16 @@ impl Counting {
             name,
             ..Group::default()
         };
-        let app = (self.apps.entry(meter.app)).or_insert_with(|| named(names().0));
+        let app = (self.apps.entry(meter.app)).or_insert_with(|| named(names().app_id));
         let country = meter.country.map(|key| {
             let group = self.countries.entry(key);
-            group.or_insert_with(|| named(names().1.unwrap_or_default()))
+            group.or_insert_with(|| named(names().country.unwrap_or_default()))
         });
-        [Some(&mut self.all), Some(app), country]
+        let company = meter.company.map(|key| {
+            let group = self.companies.entry(key);
+            group.or_insert_with(|| named(names().company.unwrap_or_default()))
+        });
+        [Some(&mut self.all), Some(app), country, company]
             .into_iter()
             .flatten()
     }
@@ -316,6 +330,7 @@ impl Counting {
             endpoints: self.all.endpoints.len() as u32,
             apps: busiest(&self.apps),
             countries: busiest(&self.countries),
+            companies: busiest(&self.companies),
         }
     }
 }

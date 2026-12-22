@@ -61,6 +61,7 @@ export function record(
     interface: "en0",
     scope: "public",
     placeId: "p1",
+    company: null,
     firstSeen: 10_000,
     preexisting: false,
     ended: null,
@@ -86,6 +87,7 @@ export function bucket(
     endpoints: 0,
     apps: [],
     countries: [],
+    companies: [],
     ...change,
   };
 }

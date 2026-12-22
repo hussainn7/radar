@@ -287,6 +287,7 @@ export function makeWorld(options: WorldOptions = {}): FakeStore {
         endpoints: 0,
         apps: [],
         countries: [],
+        companies: [],
       };
       buckets.push(bucket);
     }

@@ -38,6 +38,7 @@ function connection(change: Partial<ConnectionRecord>): ConnectionRecord {
     interface: "en0",
     scope: "public",
     placeId: null,
+    company: null,
     firstSeen: 10_000,
     preexisting: false,
     ended: null,
@@ -71,6 +72,7 @@ function bucket(
     endpoints: 1,
     apps: Object.entries(apps).map(([key, bytes]) => group(key, bytes)),
     countries: [],
+    companies: [],
     ...change,
   };
 }

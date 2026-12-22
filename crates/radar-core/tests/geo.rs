@@ -1,9 +1,12 @@
 //! Location databases. The hand-made ones use documentation ranges only.
 
 use proptest::prelude::*;
-use radar_core::geo::{About, Builder, Bundled, GeoError, Mmdb, PlaceRow};
+use radar_core::geo::{
+    About, Builder, Bundled, Companies, CompanyRow, GeoError, Mmdb, PlaceRow, WithCompanies,
+};
 use radar_protocol::{GeoLookup, GeoStatus, PlacePrecision};
 use std::net::IpAddr;
+use std::sync::Arc;
 
 fn ip(text: &str) -> IpAddr {
     text.parse().expect("an address")
@@ -28,9 +31,9 @@ fn about() -> About {
 
 fn tiny() -> Vec<u8> {
     let mut builder = Builder::default();
-    let california = builder.place(row("US", "California", 37.0, -120.0));
-    let singapore = builder.place(row("SG", "", 1.3, 103.8));
-    let luxembourg = builder.place(row("LU", "Luxembourg", 49.6, 6.1));
+    let california = builder.row(row("US", "California", 37.0, -120.0));
+    let singapore = builder.row(row("SG", "", 1.3, 103.8));
+    let luxembourg = builder.row(row("LU", "Luxembourg", 49.6, 6.1));
     for (start, end, place) in [
         ("192.0.2.0", "192.0.2.99", Some(california)),
         ("192.0.2.100", "192.0.2.127", None),
@@ -117,7 +120,7 @@ fn damaged_files_are_refused_with_a_reason() {
     assert!(error(huge).contains("incomplete"));
     for (from, to) in [("37", "97"), ("37\t-120", "0\t0"), ("US", "U\t")] {
         let mut builder = Builder::default();
-        let place = builder.place(row("US", "California", 37.0, -120.0));
+        let place = builder.row(row("US", "California", 37.0, -120.0));
         builder
             .range(ip("192.0.2.0"), ip("192.0.2.1"), Some(place))
             .expect("in order");
@@ -126,7 +129,7 @@ fn damaged_files_are_refused_with_a_reason() {
         let at = at.expect("in the text");
         let padded = format!("{to:0<width$}", width = from.len());
         bytes[at..at + from.len()].copy_from_slice(padded.as_bytes());
-        assert!(error(bytes).contains("places is invalid"), "{from}");
+        assert!(error(bytes).contains("entries is invalid"), "{from}");
     }
     assert!(matches!(
         Bundled::open("/nonexistent/radar-geo.bin"),
@@ -137,7 +140,7 @@ fn damaged_files_are_refused_with_a_reason() {
 #[test]
 fn ranges_out_of_order_cannot_be_written() {
     let mut builder = Builder::default();
-    let place = builder.place(row("SG", "", 1.3, 103.8));
+    let place = builder.row(row("SG", "", 1.3, 103.8));
     let mut add = |a: &str, b: &str| builder.range(ip(a), ip(b), Some(place));
     assert!(add("192.0.2.10", "192.0.2.20").is_ok());
     assert!(add("192.0.2.20", "192.0.2.30").is_err());
@@ -177,6 +180,60 @@ fn the_shipped_database_is_sound() {
     }
 }
 
+#[test]
+fn companies_are_found_and_added_to_places() {
+    let mut builder = Builder::default();
+    let example = builder.row(CompanyRow("Example & Söhne".into()));
+    builder
+        .range(ip("192.0.2.0"), ip("192.0.2.200"), Some(example))
+        .expect("in order");
+    let bytes = builder.finish(&about());
+    // The two kinds cannot be mixed up.
+    let error = Bundled::from_bytes(bytes.clone()).err().expect("refused");
+    assert!(error.to_string().contains("not a Radar location"));
+    assert!(Companies::from_bytes(tiny()).is_err());
+
+    let companies = Companies::from_bytes(bytes).expect("valid");
+    assert_eq!(companies.name(ip("192.0.2.200")), Some("Example & Söhne"));
+    assert_eq!(
+        companies.name(ip("::ffff:192.0.2.1")),
+        Some("Example & Söhne")
+    );
+    let both = WithCompanies {
+        places: Arc::new(Bundled::from_bytes(tiny()).expect("valid")),
+        companies: Arc::new(companies),
+    };
+    assert_eq!(label(&both, "192.0.2.255").as_deref(), Some("Singapore"));
+    assert_eq!(both.company(ip("192.0.2.255")), None);
+    assert_eq!(
+        both.company(ip("192.0.2.1")).as_deref(),
+        Some("Example & Söhne")
+    );
+}
+
+#[test]
+fn the_shipped_companies_are_sound() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/geo/radar-companies.bin"
+    );
+    let companies = Companies::open(path).expect("valid");
+    assert!(companies.about().attribution.contains("DB-IP"));
+    // Well-known services of these companies.
+    for (address, name) in [
+        ("8.8.8.8", "Google"),
+        ("2001:4860:4860::8888", "Google"),
+        ("1.1.1.1", "Cloudflare"),
+        ("17.253.144.10", "Apple"),
+        ("140.82.112.3", "GitHub"),
+    ] {
+        assert_eq!(companies.name(ip(address)), Some(name), "{address}");
+    }
+    for address in ["10.0.0.1", "192.0.2.1", "::1", "2001:db8::1", "fe80::1"] {
+        assert_eq!(companies.name(ip(address)), None, "{address}");
+    }
+}
+
 proptest! {
     #[test]
     fn a_written_table_reads_back(
@@ -186,7 +243,7 @@ proptest! {
     ) {
         let mut builder = Builder::default();
         for n in 0..5 {
-            builder.place(row("US", &format!("Region {n}"), 1.0 + f64::from(n), 1.0));
+            builder.row(row("US", &format!("Region {n}"), 1.0 + f64::from(n), 1.0));
         }
         let mut truth = Vec::new();
         let mut at = start / 2;

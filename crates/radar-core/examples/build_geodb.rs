@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             (centre(&points[n]), format!("region:{country}:{region}"))
         };
         ids.push(id);
-        builder.place(PlaceRow {
+        builder.row(PlaceRow {
             country,
             region,
             lat,

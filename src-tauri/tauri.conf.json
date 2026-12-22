@@ -54,6 +54,7 @@
     ],
     "resources": {
       "../assets/geo/radar-geo.bin": "geo/radar-geo.bin",
+      "../assets/geo/radar-companies.bin": "geo/radar-companies.bin",
       "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
       "../LICENSE": "LICENSE"
     },

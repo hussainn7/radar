@@ -8,6 +8,11 @@ use crate::{GeoStatus, Place};
 /// return `None` instead of guessing.
 pub trait GeoLookup: Send + Sync {
     fn lookup(&self, ip: IpAddr) -> Option<Place>;
+    /// The organisation that runs the network of the address. A service that
+    /// rents space there belongs to someone else.
+    fn company(&self, _ip: IpAddr) -> Option<String> {
+        None
+    }
     fn status(&self) -> GeoStatus;
 }
 

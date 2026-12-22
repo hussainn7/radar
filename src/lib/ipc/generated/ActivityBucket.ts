@@ -25,4 +25,8 @@ apps: Array<GroupActivity>,
 /**
  * Placed endpoints only, busiest first, capped.
  */
-countries: Array<GroupActivity>, };
+countries: Array<GroupActivity>, 
+/**
+ * Endpoints with a known company only, busiest first, capped.
+ */
+companies: Array<GroupActivity>, };

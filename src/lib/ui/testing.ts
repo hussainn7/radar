@@ -158,6 +158,7 @@ export function connection(
     interface: "en0",
     scope: "public",
     placeId: "ie",
+    company: null,
     firstSeen: T0,
     preexisting: false,
     ended: null,
@@ -242,6 +243,7 @@ export function bucket(change: Partial<ActivityBucket> = {}): ActivityBucket {
     endpoints: 0,
     apps: [],
     countries: [],
+    companies: [],
     ...change,
   };
 }

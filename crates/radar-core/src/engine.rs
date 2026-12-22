@@ -7,7 +7,7 @@ use radar_protocol::{
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use crate::activity::{Activity, Meter};
+use crate::activity::{Activity, Meter, Names};
 use crate::address::{classify, routed};
 use crate::apps::app_for;
 use crate::direction::Listeners;
@@ -144,13 +144,11 @@ impl Engine {
     pub fn set_geo(&mut self, geo: Arc<dyn GeoLookup>) {
         self.geo = geo;
         let geo = &*self.geo;
-        self.records.replace_places(|record| {
-            let ip = record.remote_ip.as_deref()?.parse().ok()?;
-            locate(geo, record.scope, ip)
-        });
+        self.records
+            .relocate(|record| locate(geo, record.scope, ip_of(record)));
         for open in self.sockets.iter_mut() {
             if let (Some(meter), Some(record)) = (&mut open.meter, self.records.get(open.id)) {
-                meter.set_country(self.records.country(record));
+                meter.set_location(self.records.country(record), record.company.as_deref());
             }
         }
     }
@@ -198,13 +196,13 @@ impl Engine {
         }
         let mut start = saved.start;
         let excess = (saved.connections.len()).saturating_sub(self.config.max_records);
-        for (n, (record, app)) in saved.connections.into_iter().enumerate() {
+        for (n, (mut record, app)) in saved.connections.into_iter().enumerate() {
             if n < excess {
                 start = start.max(record.ended.map_or(saved.end, |e| e.missing_at));
                 continue;
             }
-            let ip = record.remote_ip.as_deref().and_then(|ip| ip.parse().ok());
-            let place = ip.and_then(|ip| locate(&*self.geo, record.scope, ip));
+            let (place, company) = locate(&*self.geo, record.scope, ip_of(&record));
+            record.company = company;
             self.records.insert_restored(record, app, place);
         }
         self.timeline.restore(start, saved.end, saved.gaps);
@@ -414,8 +412,11 @@ impl Engine {
             let app = app_for(o.process.as_ref());
             let direction = listeners.direction(o, &app.id);
             let scope = self.scope(o);
-            let place = (o.remote.ip).and_then(|ip| locate(&*self.geo, scope, ip));
-            let record = new_record(o, scope, direction, preexisting, at.time);
+            let (place, company) = locate(&*self.geo, scope, o.remote.ip);
+            let record = ConnectionRecord {
+                company,
+                ..new_record(o, scope, direction, preexisting, at.time)
+            };
             let (id, app, place) = self.records.insert(record, app, place);
             changes.apps.extend(app);
             changes.places.extend(place);
@@ -424,7 +425,7 @@ impl Engine {
             };
             let meter = (scope != AddressScope::Loopback).then(|| {
                 let country = self.records.country(record);
-                Meter::new(&record.app_id, country, &record.endpoint_id, !preexisting)
+                Meter::new(record, country, !preexisting)
             });
             let may_continue = arrival.may_continue || self.sockets.may_continue(&tuple);
             let starts_at_zero = !preexisting && !may_continue;
@@ -489,8 +490,11 @@ impl Engine {
                 let Some(record) = self.records.get(open.id) else {
                     return Default::default();
                 };
-                let country = self.records.country(record).map(Into::into);
-                (record.app_id.clone(), country)
+                Names {
+                    app_id: record.app_id.clone(),
+                    country: self.records.country(record).map(Into::into),
+                    company: record.company.clone(),
+                }
             });
         }
         changes.activity = self.activity.finish(self.untracked.remote);
@@ -624,10 +628,20 @@ impl Engine {
     }
 }
 
-fn locate(geo: &dyn GeoLookup, scope: AddressScope, ip: IpAddr) -> Option<Place> {
-    (scope == AddressScope::Public)
-        .then(|| geo.lookup(routed(ip)))
-        .flatten()
+/// Where an address is and who runs its network. Only public ones are looked up.
+fn locate(
+    geo: &dyn GeoLookup,
+    scope: AddressScope,
+    ip: Option<IpAddr>,
+) -> (Option<Place>, Option<String>) {
+    match ip.filter(|_| scope == AddressScope::Public).map(routed) {
+        Some(ip) => (geo.lookup(ip), geo.company(ip)),
+        None => (None, None),
+    }
+}
+
+fn ip_of(record: &ConnectionRecord) -> Option<IpAddr> {
+    record.remote_ip.as_deref()?.parse().ok()
 }
 
 fn new_record(
@@ -644,6 +658,7 @@ fn new_record(
         id: 0,
         app_id: String::new(),
         place_id: None,
+        company: None,
         pid: process.map(|p| p.pid),
         process_name: process.map(|p| p.name.clone()),
         attribution: attribution(o),

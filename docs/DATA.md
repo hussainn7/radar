@@ -161,7 +161,8 @@ begins with the next one.
 - A connection belongs to it if it was seen in it, both ends included.
 - An endpoint is **new** for an app if no record in the history before the run has
   that pair. With less than one observed minute of history before, the summary says
-  that this is too short to call anything new. It never says "never before".
+  how short that was and that not everything marked new has to be. It never says
+  "never before".
 - Bytes are those between two samples of the run. The part between the last sample
   and the end is left out.
 - `countries` counts the countries of the endpoints that have one.
@@ -183,6 +184,12 @@ The bundled database (`assets/geo/README.md`) knows countries and first-level
 regions, no cities. It has a place for 86 % of all IPv4 addresses; nearly all of the rest
 is private, reserved or multicast space. The point of an area lies near its middle and stands
 for all of it. Regions of the same name in one country cannot be told apart.
+
+A second bundled file knows the **company**: the organisation that runs the network
+an address belongs to, for 73,540 names. Many services rent space at Amazon, Google,
+Microsoft or Cloudflare, so the company is not always who offers the service. About
+70 familiar names replace the registered ones ("Meta" for "Facebook, Inc."); they are
+in `tools/geodb/companies.tsv`. Of all others only the legal form is removed.
 
 Only public addresses are looked up. An address that is not in the database has no
 place: it stays in the lists and is counted as not on the globe. Coordinates of

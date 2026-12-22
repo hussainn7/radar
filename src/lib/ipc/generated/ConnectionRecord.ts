@@ -20,7 +20,12 @@ endpointId: string, remoteIp: string | null, remotePort: number | null, localPor
 /**
  * `None` keeps the endpoint in the list as unmapped.
  */
-placeId: string | null, firstSeen: number, 
+placeId: string | null, 
+/**
+ * Who runs the network of the endpoint, such as "Google". Not necessarily
+ * who runs the service: many rent space at a few large companies.
+ */
+company: string | null, firstSeen: number, 
 /**
  * Already open in the first sample, or in the first after a gap, so it
  * started at some unknown time before `first_seen`.
