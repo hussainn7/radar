@@ -7,10 +7,10 @@
 # and the owner and repository from the git remote "origin".
 set -euo pipefail
 
-[ $# -ge 1 ] && [ $# -le 2 ] || {
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
   echo "Usage: scripts/render-cask.sh DMG [OUTPUT.rb]" >&2
   exit 2
-}
+fi
 absolute() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s\n' "$PWD/$1" ;; esac; }
 dmg=$(absolute "$1")
 output=${2:+$(absolute "$2")}
