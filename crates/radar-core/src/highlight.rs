@@ -65,8 +65,9 @@ pub fn highlight(facts: &Facts) -> String {
             "were"
         };
         return format!(
-            "{subject} {verb} connected to {} {when}, but the history before is too short to say what is new.",
-            count(facts.endpoints, "address")
+            "{subject} {verb} connected to {} {when}. Radar had watched for only {} before, so not everything marked new has to be.",
+            count(facts.endpoints, "address"),
+            count((facts.observed_before_ms / 1_000) as u32, "second"),
         );
     }
 
@@ -371,13 +372,13 @@ mod tests {
         short.observed_before_ms = 59_999;
         check(
             &short,
-            "Two apps were connected to 11 addresses during this minute, but the history before is too short to say what is new.",
+            "Two apps were connected to 11 addresses during this minute. Radar had watched for only 59 seconds before, so not everything marked new has to be.",
         );
         short.apps.pop();
         short.endpoints = 1;
         check(
             &short,
-            "One app was connected to 1 address during this minute, but the history before is too short to say what is new.",
+            "One app was connected to 1 address during this minute. Radar had watched for only 59 seconds before, so not everything marked new has to be.",
         );
     }
 

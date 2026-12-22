@@ -208,13 +208,21 @@ fn nothing_is_called_new_without_history() {
     let mut engine = watched(59, &[to(1, 1)]);
     engine.start_hands_off(MINUTE);
     run(&mut engine, 60..=119, &[to(1, 1), to(1, 2)]);
-    assert!(recap(&engine).highlight.contains("too short to say"));
+    assert!(
+        recap(&engine)
+            .highlight
+            .contains("not everything marked new")
+    );
     // Time in a gap is not history either.
     let mut engine = watched(20, &[to(1, 1)]);
     run(&mut engine, 100..=130, &[to(1, 1)]);
     engine.start_hands_off(MINUTE);
     run(&mut engine, 131..=190, &[to(1, 1), to(1, 2)]);
-    assert!(recap(&engine).highlight.contains("too short to say"));
+    assert!(
+        recap(&engine)
+            .highlight
+            .contains("not everything marked new")
+    );
 }
 
 #[test]
