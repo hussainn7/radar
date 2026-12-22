@@ -1,8 +1,8 @@
 # Releasing
 
-**Nothing is published yet:** no release, no signed or notarised build, no
-Homebrew tap. Everything below that needs an Apple Developer account or write
-access to GitHub has never been run. `docs/VERIFICATION.md` lists what has.
+**Nothing is published yet:** no release, no notarised build, no Homebrew tap. A
+signed image was built on one Mac. Notarising and everything below that needs
+write access to GitHub has never been run. `docs/VERIFICATION.md` lists what has.
 
 ## Build
 
