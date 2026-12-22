@@ -29,7 +29,7 @@ impl AppState {
     pub fn new(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
         let paths = app.path();
         let data = paths.app_data_dir()?;
-        let geo = GeoFiles::new(&paths.resource_dir()?, &data);
+        let geo = GeoFiles::new(paths.resource_dir().ok().as_deref(), &data);
         let settings = SettingsFile::new(&paths.app_config_dir()?);
         let history = data.join("history");
         let session = Session::spawn(

@@ -9,14 +9,15 @@ use std::sync::Arc;
 use std::{fs, io};
 
 pub struct GeoFiles {
-    bundled: PathBuf,
+    /// `None` if the program runs outside its bundle.
+    bundled: Option<PathBuf>,
     imported: PathBuf,
 }
 
 impl GeoFiles {
-    pub fn new(resources: &Path, data: &Path) -> Self {
+    pub fn new(resources: Option<&Path>, data: &Path) -> Self {
         Self {
-            bundled: resources.join("geo/radar-geo.bin"),
+            bundled: resources.map(|path| path.join("geo/radar-geo.bin")),
             imported: data.join("geo/imported.mmdb"),
         }
     }
@@ -29,10 +30,10 @@ impl GeoFiles {
                 Err(error) => Arc::new(Broken(error.to_string())),
             };
         }
-        if !self.bundled.exists() {
+        let Some(bundled) = self.bundled.as_ref().filter(|path| path.exists()) else {
             return Arc::new(NoGeo);
-        }
-        match Bundled::open(&self.bundled) {
+        };
+        match Bundled::open(bundled) {
             Ok(database) => Arc::new(database),
             Err(error) => Arc::new(Broken(error.to_string())),
         }
