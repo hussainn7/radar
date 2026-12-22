@@ -144,7 +144,7 @@ describe("companies", () => {
     globe.hover({ kind: "route", id: harbor!.id }, 10, 10);
     host.advance(16);
     const tip = () => document.querySelector(".tip")!.textContent;
-    expect(tip()).toMatch(/Harbor\s+Google, Otter Networks \+1/);
+    expect(tip()).toMatch(/Harbor\s+to Google, Otter Networks \+1/);
     globe.hover({ kind: "route", id: quill!.id }, 10, 10);
     host.advance(16);
     expect(tip()).toMatch(/Quill\s+1 connection/);

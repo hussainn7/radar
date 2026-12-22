@@ -107,7 +107,7 @@
       if (company) companies.add(company);
     }
     return companies.size > 0
-      ? names.companies([...companies])
+      ? `to ${names.companies([...companies])}`
       : formatCount(connections, "connection");
   }
 
