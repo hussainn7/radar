@@ -206,3 +206,23 @@ it("keeps a place that it turns to well inside the picture", () => {
     }
   }
 });
+
+it("swings around a longitude to stay with, and else goes all the way", () => {
+  const rig = new CameraRig();
+  rig.around = -100;
+  rig.flyTo({ lat: 20, lon: -100 });
+  const seen: number[] = [];
+  for (let i = 0; i < 300; i++) {
+    run(rig, 1000);
+    seen.push(wrapLon(rig.pose.lon + 100));
+  }
+  expect(Math.min(...seen)).toBeGreaterThan(-38);
+  expect(Math.min(...seen)).toBeLessThan(-28);
+  expect(Math.max(...seen)).toBeGreaterThan(28);
+  expect(Math.max(...seen)).toBeLessThan(38);
+
+  rig.around = null;
+  const before = rig.pose.lon;
+  run(rig, 200_000);
+  expect(Math.abs(rig.pose.lon - before)).toBeGreaterThan(360);
+});

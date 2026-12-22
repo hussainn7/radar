@@ -19,6 +19,8 @@ const ZOOM_FOLLOW = 12;
 /** Degrees per second. One turn takes three minutes. */
 const SPIN = 2;
 const SPIN_RESUMES_AFTER = 5000;
+/** Around a longitude to stay with, the rotation turns back this far from it. */
+const SWAY = 30;
 
 /** Input keeps the globe awake for this long. */
 const REST_AFTER = 1200;
@@ -43,12 +45,16 @@ export class CameraRig {
   private flight: Flight | null = null;
   private dragging = false;
   private spin = 0;
+  /** 1 moves the camera west, as the Earth turns eastwards. */
+  private heading = 1;
   private sinceInput = Infinity;
 
   /** Reduced motion: no glide, no flights, no lag. */
   immediate = false;
   /** Whether the idle rotation may run at all. */
   spinning = true;
+  /** The idle rotation swings around this longitude, or goes all the way. */
+  around: number | null = null;
 
   get flying(): boolean {
     return this.flight !== null;
@@ -158,9 +164,10 @@ export class CameraRig {
 
     this.sinceInput += ms;
     const maySpin = this.spinning && !this.dragging;
-    const wanted = maySpin && this.sinceInput > SPIN_RESUMES_AFTER ? SPIN : 0;
+    this.turnBack();
+    const wanted =
+      maySpin && this.sinceInput > SPIN_RESUMES_AFTER ? SPIN * this.heading : 0;
     this.spin = approach(this.spin, wanted, wanted ? 0.9 : 6, ms, 0.01);
-    // The Earth turns eastwards, so the camera moves west.
     this.turn(0, (-this.spin * ms) / 1000);
 
     const { lat, lon, zoom } = pose;
@@ -176,7 +183,17 @@ export class CameraRig {
     const moved = pose.lat !== lat || pose.lon !== lon || pose.zoom !== zoom;
     const gliding = glide.lat !== 0 || glide.lon !== 0;
     // While the rotation is only held back, frames must go on to count down.
-    return moved || gliding || maySpin || this.spin > 0;
+    return moved || gliding || maySpin || this.spin !== 0;
+  }
+
+  private turnBack(): void {
+    if (this.around === null) {
+      this.heading = 1;
+      return;
+    }
+    const off = wrapLon(this.target.lon - this.around);
+    if (off > SWAY) this.heading = 1;
+    if (off < -SWAY) this.heading = -1;
   }
 
   private turn(lat: number, lon: number): void {

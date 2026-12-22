@@ -39,8 +39,12 @@ on WebGL 2 and makes no requests.
   of a label gets its own box. The origin always says "Your Mac".
 - `onHover` and `onSelect` keep one handler each. Hover coordinates are CSS
   pixels from the canvas's top left. A click beside the globe selects `null`.
-- Idle rotation stops while a route is selected or pointed at, and resumes five
-  seconds after the last input.
+- The globe turns to the first places it gets, unless someone moved it before.
+  `resetCamera` does the same: to a chosen origin, or else to where most places
+  are.
+- Idle rotation swings around that side, or goes all the way when the places are
+  spread around the globe. It stops while a route is selected or pointed at, and
+  resumes five seconds after the last input.
 - On opening, the globe rolls in for 0.9 seconds, then arcs grow and pins drop.
 - Reduced motion: no opening, rotation, glide, drift or balls. Chevrons on the
   arcs show the direction, and camera moves are cuts with a short fade.

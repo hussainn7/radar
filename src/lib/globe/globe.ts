@@ -24,6 +24,7 @@ import {
   HOME,
   latitudeFacing,
 } from "./camera";
+import { busyLongitude } from "./busy";
 import { decodeEarth, distanceField, segments } from "./coastline";
 import { approach, clamp, smoothstep } from "./easing";
 import { HUB_LIFT } from "./arc";
@@ -40,7 +41,7 @@ import { arcDistance, segmentDistanceSquared } from "./pick";
 import { pinHead, pinScale, stemOf } from "./pin";
 import { RouteSet, type RouteSlot } from "./routes";
 import { FrameRecorder } from "./stats";
-import { View, type Inset, type ScreenPoint } from "./view";
+import { View, type CameraPose, type Inset, type ScreenPoint } from "./view";
 
 const CAPACITY = 512;
 const MAX_PIXEL_RATIO = 2;
@@ -143,6 +144,9 @@ class Globe implements GlobeScene {
   private sincePick = 0;
   private hovered: GlobePick = null;
 
+  /** Whether to turn to the first places: not once someone moved the globe. */
+  private waiting = true;
+
   private readonly point = vec3();
   private readonly screen: ScreenPoint = { x: 0, y: 0, depth: 0 };
   private readonly labelled = new Set<string>();
@@ -204,6 +208,7 @@ class Globe implements GlobeScene {
 
     this.detachInput = attachInput(canvas, {
       grab: () => {
+        this.waiting = false;
         this.rig.grab();
         this.setHovered(null, 0, 0);
         this.canvas.style.cursor = "grabbing";
@@ -274,6 +279,7 @@ class Globe implements GlobeScene {
       if (!this.started) this.goHome();
     }
     this.started = true;
+    if (originMoved || view.routes !== data.routes) this.watchBusySide();
     // The view arrives with every step of the playhead, mostly unchanged.
     if (!this.set.changed && sameLabels(data.labels, view.labels)) return;
     this.pickStale = true;
@@ -293,22 +299,20 @@ class Globe implements GlobeScene {
 
   resetCamera(): void {
     if (this.disposed) return;
-    const { origin } = this.data;
-    this.fly(
-      origin.kind === "chosen"
-        ? { lat: clamp(origin.lat * 0.75, -45, 45), lon: origin.lon, zoom: 1 }
-        : HOME,
-    );
+    this.waiting = true;
+    this.fly(this.home());
   }
 
   focusRoute(id: string): void {
     const slot = this.set.route(id);
     if (this.disposed || !slot) return;
+    this.waiting = false;
     this.fly(this.facing(slot));
   }
 
   nudge(change: { lat?: number; lon?: number; zoom?: number }): void {
     if (this.disposed) return;
+    this.waiting = false;
     this.rig.nudge(change);
     this.schedule();
   }
@@ -549,6 +553,25 @@ class Globe implements GlobeScene {
     this.rig.flyTo(to);
     if (this.options.reducedMotion) this.reveal = 0;
     this.schedule();
+  }
+
+  /** Where the origin is, or else where most places are. */
+  private home(): CameraPose {
+    const { origin } = this.data;
+    if (origin.kind === "chosen") {
+      const lat = clamp(origin.lat * 0.75, -45, 45);
+      return { lat, lon: origin.lon, zoom: 1 };
+    }
+    return { ...HOME, lon: this.rig.around ?? HOME.lon };
+  }
+
+  private watchBusySide(): void {
+    const { origin, routes } = this.data;
+    this.rig.around =
+      origin.kind === "chosen" ? origin.lon : busyLongitude(routes);
+    if (!this.waiting || routes.length === 0) return;
+    this.waiting = false;
+    this.fly(this.home());
   }
 
   private goHome(): void {

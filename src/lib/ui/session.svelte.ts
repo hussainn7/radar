@@ -962,6 +962,8 @@ export class Session {
     this.stats = false;
     this.clearFocus();
     this.#clock.live();
+    // Turns to where the other data is, once it is there.
+    this.globe?.resetCamera();
     this.announce(
       this.mode === "demo" ? "Demo with synthetic data." : "Live mode.",
     );

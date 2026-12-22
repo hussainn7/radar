@@ -155,6 +155,16 @@
     pointer-events: none;
   }
 
+  /* The globe comes up here when it is close. The headline stays readable. */
+  .frame::before {
+    position: absolute;
+    inset: -32px calc(-1 * var(--margin)) auto;
+    height: 112px;
+    background: linear-gradient(var(--sky) 45%, transparent);
+    content: "";
+    pointer-events: none;
+  }
+
   .frame :global(> *),
   .column > :global(*) {
     pointer-events: auto;
