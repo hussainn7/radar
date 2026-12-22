@@ -246,6 +246,20 @@ describe("honest states", () => {
     expect(screen.queryByText("Fun facts")).toBeNull();
   });
 
+  it("does not call it quiet when watching failed", () => {
+    const store = fakeStore({ now: 4000 });
+    store.status = {
+      ...store.status!,
+      phase: {
+        phase: "failed",
+        error: { code: "permissionDenied", detail: "" },
+      },
+    };
+    show({ store });
+    expect(text()).toContain("Radar is not watching right now");
+    expect(text()).not.toContain("Nobody has talked yet");
+  });
+
   it("says so when the chosen app was not seen yet", () => {
     const store = fakeStore({ now: 4000 });
     store.apps.set("app:Quill", {

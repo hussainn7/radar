@@ -60,6 +60,11 @@ what it is placed in scrolls.
     return store.status?.mode === "demo";
   });
 
+  let failed = $derived.by(() => {
+    void revision;
+    return store.status?.phase.phase === "failed";
+  });
+
   // Without counters there is no data to rank by.
   let anyData = $derived(insights.apps.some((a) => a.down + a.up > 0));
   let appMetric = $derived(
@@ -142,9 +147,16 @@ what it is placed in scrolls.
         <Pictogram name="radar" size={64} />
         <p>
           <strong>
-            {app === null ? "Nobody has talked yet" : `${app} was quiet`}
+            {#if failed}
+              Nothing to count
+            {:else}
+              {app === null ? "Nobody has talked yet" : `${app} was quiet`}
+            {/if}
           </strong>
-          {#if app === null}
+          {#if failed}
+            Radar is not watching right now, so it does not know what the apps
+            do.
+          {:else if app === null}
             Radar has watched for {duration(end - insights.period.start)}. This
             fills up as soon as an app connects.
           {:else}
