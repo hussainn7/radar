@@ -1,0 +1,21 @@
+# URLs that may appear in the source or the built page, as "prefix<TAB>reason".
+# None of them is ever requested. The content security policy would block it.
+http://127.0.0.1:5273	development server on this Mac
+http://localhost	comparison and base values, always this Mac
+http://ipc.localhost	Tauri's in-process channel, not a network address
+http://www.w3.org/	XML namespace names
+https://www.w3.org/	XML namespace names and specification links in comments
+https://github.com/Aleph-Alpha/ts-rs	comment in generated types
+https://github.com/hussainn7/radar	this project
+https://db-ip.com	attribution of the location database, shown as text
+https://www.maxmind.com	attribution of an imported database, shown as text
+https://svelte.dev/	links in Svelte's error messages
+https://schema.tauri.app/	schema name in a configuration file
+https://threejs.org/	links in three.js messages
+https://github.com/mrdoob/three.js	links in three.js messages
+https://jcgt.org/	paper cited in a three.js shader comment
+https://blog.selfshadow.com/	article cited in a three.js shader comment
+https://www.unrealengine.com/	article cited in a three.js shader comment
+https://google.github.io/filament/	article cited in a three.js shader comment
+https://seblagarde.files.wordpress.com/	paper cited in a three.js shader comment
+https://en.wikipedia.org/	article cited in a comment

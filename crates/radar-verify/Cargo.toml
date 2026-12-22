@@ -1,0 +1,24 @@
+[package]
+name = "radar-verify"
+description = "Independent acceptance tests for Radar. Never shipped"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+libc.workspace = true
+radar-collector.workspace = true
+radar-core.workspace = true
+radar-protocol.workspace = true
+
+[dev-dependencies]
+radar-fixture.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

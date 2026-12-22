@@ -1,0 +1,7 @@
+# Dependencies whose licence is not in the permissive list of
+# scripts/third-party-notices.mjs, as "ecosystem name<TAB>licence<TAB>reason".
+cargo cssparser	MPL-2.0	File-level copyleft. Used unmodified, and the notices link to its source.
+cargo cssparser-macros	MPL-2.0	File-level copyleft. Used unmodified, and the notices link to its source.
+cargo dtoa-short	MPL-2.0	File-level copyleft. Used unmodified, and the notices link to its source.
+cargo selectors	MPL-2.0	File-level copyleft. Used unmodified, and the notices link to its source.
+cargo option-ext	MPL-2.0	File-level copyleft. Used unmodified, and the notices link to its source.

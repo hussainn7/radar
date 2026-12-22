@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Checks
+    runs-on: macos-15 # Apple Silicon
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: npm ci --no-audit --no-fund
+
+      - name: Rust formatting
+        run: cargo fmt --all --check
+      - name: Other formatting
+        run: npm run format:check
+      - name: Types
+        run: npm run check
+      - name: Interface tests
+        run: npm test
+      - name: Interface build
+        run: npm run build
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Rust tests
+        run: |
+          # They write the TypeScript types. Starting from none also finds files
+          # whose Rust type is gone.
+          rm -r src/lib/ipc/generated
+          cargo test --workspace --locked
+
+      - name: Generated TypeScript types are current
+        run: |
+          changes=$(git status --porcelain -- src/lib/ipc/generated)
+          if [ -n "$changes" ]; then
+            echo "Run 'cargo test -p radar-protocol' and commit src/lib/ipc/generated:"
+            echo "$changes"
+            git diff -- src/lib/ipc/generated
+            exit 1
+          fi
+      - name: Third-party notices are current
+        run: scripts/third-party-notices.sh --check THIRD_PARTY_NOTICES.md
+      - name: Privacy
+        run: scripts/privacy-check.sh --require-bundle
+      - name: The privacy check notices violations
+        run: scripts/test-privacy-check.sh
+
+  scripts:
+    name: Shell scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # SC1091: ~/.cargo/env exists only where Rust is installed.
+      - run: shellcheck -x -e SC1091 dev scripts/*.sh
+
+  collector:
+    name: Collector on a real Mac
+    runs-on: macos-15
+    timeout-minutes: 30
+    # Depends on what the runner's macOS shows to a normal user.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked -p radar-verify --test collector_e2e -- --ignored --test-threads=1
+
+  package:
+    name: Unsigned app
+    needs: check
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: npm ci --no-audit --no-fund
+      - run: scripts/package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Radar-unsigned
+          path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 7

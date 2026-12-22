@@ -1,0 +1,23 @@
+cask "radar" do
+  version "@VERSION@"
+  sha256 "@SHA256@"
+
+  url "https://github.com/@SLUG@/releases/download/v#{version}/Radar_#{version}_aarch64.dmg"
+  name "Radar"
+  desc "Shows the network connections visible to this machine on a live globe"
+  homepage "https://github.com/@SLUG@"
+
+  depends_on arch: :arm64
+  depends_on macos: :ventura
+
+  app "Radar.app"
+
+  zap trash: [
+    "~/Library/Application Support/com.hussainn7.radar",
+    "~/Library/Caches/com.hussainn7.radar",
+    "~/Library/HTTPStorages/com.hussainn7.radar",
+    "~/Library/Preferences/com.hussainn7.radar.plist",
+    "~/Library/Saved Application State/com.hussainn7.radar.savedState",
+    "~/Library/WebKit/com.hussainn7.radar",
+  ]
+end
