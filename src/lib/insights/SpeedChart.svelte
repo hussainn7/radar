@@ -20,14 +20,24 @@ the same scale. Stretches that were not observed stay visibly empty.
     height: number;
     /** Most steps to show, counted back from `end`. */
     steps: number;
+    /** Only the shape: no labels in the chart and no axis. */
+    small?: boolean;
   }
 
-  let { speed, end, live, fixed, height, steps }: Props = $props();
+  let {
+    speed,
+    end,
+    live,
+    fixed,
+    height,
+    steps,
+    small = false,
+  }: Props = $props();
 
   /** Room for the label of the fastest moment above and below. */
-  const LABEL = 24;
+  let margin = $derived(small ? 2 : 18);
   /** Keeps a tiny upload visible as its own half. */
-  const THIN = 10;
+  const THIN = 6;
   const FEWEST_STEPS = 12;
   const GAP_LABEL_WIDTH = 150;
 
@@ -57,14 +67,14 @@ the same scale. Stretches that were not observed stay visibly empty.
   let scale = $derived.by(() => {
     const down = peaks.down?.value ?? 0;
     const up = peaks.up?.value ?? 0;
-    const room = height - 2 * LABEL;
+    const room = height - 2 * margin;
     const fit = Math.min(
       room / Math.max(down + up, 1000),
       (room - THIN) / Math.max(down, 1),
       (room - THIN) / Math.max(up, 1),
     );
     const below = Math.max(THIN, up * fit);
-    return { perByte: fit, middle: height - LABEL - below };
+    return { perByte: fit, middle: height - margin - below };
   });
 
   const x = (at: Millis) =>
@@ -113,7 +123,7 @@ the same scale. Stretches that were not observed stay visibly empty.
   let marks = $derived(
     (["down", "up"] as const).flatMap((side) => {
       const peak = peaks[side];
-      if (!peak || peak.value * scale.perByte < 4) return [];
+      if (small || !peak || peak.value * scale.perByte < 4) return [];
       const middle = x(peak.start + speed.stepMs / 2);
       const reach = peak.value * scale.perByte;
       return [
@@ -121,7 +131,7 @@ the same scale. Stretches that were not observed stay visibly empty.
           side,
           x: middle,
           y: scale.middle + (side === "down" ? -reach : reach),
-          label: `fastest ${text(speedOf(peak.value))}`,
+          label: `Peak ${text(speedOf(peak.value))}`,
         },
       ];
     }),
@@ -193,10 +203,10 @@ the same scale. Stretches that were not observed stay visibly empty.
         {/if}
       {/each}
       {#each marks as mark (mark.side)}
-        <circle class="dot {mark.side}" cx={mark.x} cy={mark.y} r="6" />
+        <circle class="dot {mark.side}" cx={mark.x} cy={mark.y} r="3" />
         <text
-          x={inside(mark.x, 62)}
-          y={mark.side === "down" ? mark.y - 13 : mark.y + 22}
+          x={inside(mark.x, 48)}
+          y={mark.side === "down" ? mark.y - 7 : mark.y + 15}
         >
           {mark.label}
         </text>
@@ -217,23 +227,25 @@ the same scale. Stretches that were not observed stay visibly empty.
       </div>
     {/if}
   </div>
-  <div class="axis" aria-hidden="true">
-    <span>{live ? `${span} ago` : exactClock(start, end)}</span>
-    <span>{live ? "now" : exactClock(end, end)}</span>
-  </div>
+  {#if !small}
+    <div class="axis" aria-hidden="true">
+      <span>{live ? `${span} ago` : exactClock(start, end)}</span>
+      <span>{live ? "now" : exactClock(end, end)}</span>
+    </div>
+  {/if}
 </figure>
 
 {#snippet unseen(from: number, to: number, label: string)}
   <rect
     class="unseen"
     x={from + 2}
-    y={LABEL}
+    y={margin}
     width={Math.max(to - from - 4, 2)}
-    height={height - 2 * LABEL}
-    rx={Math.min(12, Math.max(to - from - 4, 2) / 2)}
+    height={height - 2 * margin}
+    rx={Math.min(6, Math.max(to - from - 4, 2) / 2)}
   />
   {#if to - from > GAP_LABEL_WIDTH}
-    <text class="note" x={(from + to) / 2} y={height / 2 + 4}>{label}</text>
+    <text x={(from + to) / 2} y={height / 2 + 4}>{label}</text>
   {/if}
 {/snippet}
 
@@ -270,48 +282,37 @@ the same scale. Stretches that were not observed stay visibly empty.
 
   .area {
     stroke: none;
-    fill: color-mix(in srgb, var(--tone) 42%, var(--panel-sunken));
+    fill: color-mix(in srgb, var(--tone) 20%, transparent);
   }
 
   .line {
     fill: none;
     stroke: var(--tone);
-    stroke-width: 4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    stroke-width: 1.5;
   }
 
   .dot {
-    fill: var(--text);
-    stroke: var(--tone);
-    stroke-width: 4;
+    fill: var(--tone);
+    stroke: var(--panel);
+    stroke-width: 2;
   }
 
   .unseen {
-    fill: var(--panel);
+    fill: color-mix(in srgb, var(--line) 45%, transparent);
     stroke: none;
   }
 
   text {
-    fill: var(--text);
-    font: 800 13px var(--font);
-    text-anchor: middle;
-    paint-order: stroke;
-    stroke: var(--panel-sunken);
-    stroke-width: 4;
-    stroke-linejoin: round;
-  }
-
-  .note {
     fill: var(--text-soft);
     stroke: none;
-    font-weight: 550;
+    font-size: 11px;
+    font-weight: 500;
+    text-anchor: middle;
   }
 
   line {
-    stroke: var(--text);
-    stroke-width: 2;
-    stroke-linecap: round;
+    stroke: var(--text-soft);
+    stroke-width: 1;
   }
 
   .tip {
@@ -319,13 +320,14 @@ the same scale. Stretches that were not observed stay visibly empty.
     top: -6px;
     display: grid;
     gap: 2px;
-    min-width: 116px;
-    padding: 8px 12px;
+    min-width: 104px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
     border-radius: var(--radius-s);
-    background: var(--text);
-    color: var(--ink);
-    font-size: 13px;
-    font-weight: 550;
+    background: var(--panel-raised);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+    font-size: 12px;
+    line-height: 1.35;
     pointer-events: none;
     transform: translateX(-50%);
   }
@@ -338,17 +340,17 @@ the same scale. Stretches that were not observed stay visibly empty.
 
   .key::before {
     content: "";
-    width: 14px;
-    height: 5px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--tone) 75%, var(--ink));
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--tone);
   }
 
   .axis {
     display: flex;
     justify-content: space-between;
+    padding-top: 2px;
     color: var(--text-soft);
-    font-size: 12px;
-    font-weight: 550;
+    font-size: 11px;
   }
 </style>

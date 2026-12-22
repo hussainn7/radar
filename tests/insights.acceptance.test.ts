@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/demo-messages.json";
 import type { RecordStore } from "../src/lib/contract";
 import { deriveInsights } from "../src/lib/insights/derive";
-import { kindOf } from "../src/lib/insights/kinds";
+import { kindOf } from "../src/lib/ui/kinds";
 import type { ActivityBucket } from "../src/lib/ipc/generated/ActivityBucket";
 import type { ConnectionRecord } from "../src/lib/ipc/generated/ConnectionRecord";
 import type { EngineMessage } from "../src/lib/ipc/generated/EngineMessage";
@@ -124,18 +124,16 @@ describe("counts", () => {
   ]);
 
   it("counts an address once, however many ports and apps use it", () => {
-    const { counts, apps, zones } = ask(store);
+    const { counts, apps } = ask(store);
     expect(counts).toEqual({
       addresses: 2,
       connections: 4,
+      companies: 0,
       countries: 0,
-      fresh: 3,
     });
     const of = (id: string) => apps.find((app) => app.appId === id);
     expect(of("app:alpha")).toMatchObject({ addresses: 1, connections: 2 });
     expect(of("app:beta")).toMatchObject({ addresses: 2, connections: 2 });
-    // Inside this Mac: listed, but in no other number.
-    expect(zones).toContainEqual({ key: "mac", connections: 1 });
   });
 
   it("knows nothing that was observed after the playhead", () => {
@@ -148,8 +146,7 @@ describe("counts", () => {
     // Over at 40,000 and not there yet at 60,000: only the first two are left.
     const range = { start: 40_001, end: 59_999 };
     const { counts } = ask(store, { at: 59_999, range });
-    // They were open before it began.
-    expect(counts).toMatchObject({ addresses: 1, connections: 2, fresh: 0 });
+    expect(counts).toMatchObject({ addresses: 1, connections: 2 });
   });
 });
 
@@ -188,17 +185,6 @@ describe("data", () => {
     expect(speed?.points[0]?.down ?? null).toBeNull();
   });
 
-  it("names no winner if an app that is not listed could be ahead", () => {
-    const apps = { "app:alpha": 900_000, "app:beta": 100_000 };
-    const connections = [connection({}), connection({ appId: "app:beta" })];
-    const lifter = (bytesIn: number) =>
-      ask(
-        storeOf(connections, [bucket(95_000, apps, { bytesIn })]),
-      ).facts.filter(({ kind }) => kind === "heavyLifter");
-    expect(lifter(1_000_000)).toHaveLength(1);
-    expect(lifter(2_500_000)).toHaveLength(0);
-  });
-
   it("shows no speed inside a gap", () => {
     const store = storeOf(
       [connection({})],
@@ -219,6 +205,56 @@ describe("data", () => {
   });
 });
 
+describe("companies", () => {
+  const store = storeOf(
+    [
+      connection({ company: "Marmot", firstSeen: 1_000, preexisting: true }),
+      connection({ company: "Marmot", appId: "app:beta", firstSeen: 5_000 }),
+      connection({
+        company: "Otter",
+        appId: "app:beta",
+        endpointId: "198.51.100.2",
+        firstSeen: 7_000,
+      }),
+      connection({ endpointId: "198.51.100.3" }),
+    ],
+    [
+      bucket(
+        5_000,
+        { "app:alpha": 10, "app:beta": 90 },
+        {
+          companies: [
+            {
+              key: "Otter",
+              bytesIn: 60,
+              bytesOut: 0,
+              newConnections: 1,
+              openConnections: 1,
+              endpoints: 1,
+            },
+          ],
+        },
+      ),
+    ],
+  );
+
+  it("counts each once and says how many addresses have none", () => {
+    const { counts, companies, internet } = ask(store);
+    expect(counts.companies).toBe(2);
+    expect(internet).toEqual({ addresses: 3, located: 0, named: 2 });
+    const marmot = companies.find(({ key }) => key === "Marmot");
+    expect(marmot).toMatchObject({ addresses: 1, connections: 2, bytes: 0 });
+    const otter = companies.find(({ key }) => key === "Otter");
+    expect(otter).toMatchObject({ addresses: 1, connections: 1, bytes: 60 });
+  });
+
+  it("calls only those new that were not open when it began", () => {
+    expect(ask(store).firstContacts).toEqual([
+      { company: "Otter", appId: "app:beta", at: 7_000 },
+    ]);
+  });
+});
+
 describe("kinds of traffic", () => {
   it("goes by the port of the side that was called", () => {
     const of = (change: Partial<ConnectionRecord>) =>
@@ -234,10 +270,8 @@ describe("kinds of traffic", () => {
 
   it("does not call a server on the internet a local device", () => {
     for (const remotePort of [631, 7000, 8009, 9100]) {
-      const insights = ask(
-        storeOf([connection({ remotePort, scope: "public" })]),
-      );
-      expect(insights.kinds.map(({ key }) => key)).not.toContain("nearby");
+      const called = connection({ remotePort, scope: "public" });
+      expect(kindOf(called)).not.toBe("nearby");
     }
   });
 });

@@ -102,12 +102,3 @@ function withDay(format: Intl.DateTimeFormat, at: Millis, today: Millis) {
     ? format.format(at)
     : `${date}, ${format.format(at)}`;
 }
-
-/** `Harbor`, `Harbor and Quill`, `Harbor and 3 others`. */
-export function people(names: readonly string[]): string {
-  const [first = "", second] = names;
-  if (second === undefined) return first;
-  return names.length === 2
-    ? `${first} and ${second}`
-    : `${first} and ${names.length - 1} others`;
-}

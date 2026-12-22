@@ -40,6 +40,7 @@ function show(change: Partial<InsightsProps> = {}, options?: WorldOptions) {
     names: fakeNames(store.apps),
     color: () => "#44cdff",
     picture,
+    companyPicture: picture,
     wide: false,
     reducedMotion: true,
     onApp,
@@ -49,8 +50,13 @@ function show(change: Partial<InsightsProps> = {}, options?: WorldOptions) {
 }
 
 /** What is said about a block, found by its heading. */
-const block = (heading: string | RegExp) =>
-  within(screen.getByRole("heading", { name: heading }).closest("section")!);
+const block = (heading: string) =>
+  within(
+    screen
+      // A count may follow.
+      .getByRole("heading", { name: (name) => name.startsWith(heading) })
+      .closest("section")!,
+  );
 
 const text = () => document.body.textContent.replace(/\s+/g, " ");
 
@@ -61,20 +67,16 @@ async function openEverything() {
   }
   const seen: string[] = [];
   const keep = () => seen.push(document.body.innerHTML);
-  const world = block("Where in the world?");
-  const countries = world
+  const entries = screen
     .getAllByRole("button")
-    .filter((button) => button.ariaExpanded !== null);
-  for (const country of countries) {
-    await user.click(country);
+    .filter((button) => button.ariaExpanded !== null)
+    .filter((button) => !button.ariaLabel?.startsWith("About"));
+  for (const entry of entries) {
+    await user.click(entry);
     keep();
   }
   for (const about of screen.getAllByRole("button", { name: /^About/ })) {
     await user.click(about);
-    keep();
-  }
-  for (const choice of screen.queryAllByRole("radio")) {
-    await user.click(choice);
     keep();
   }
   return seen.join("\n");
@@ -90,7 +92,11 @@ describe("privacy", () => {
       ...[...store.apps.values()].flatMap(({ id, name }) => [id, name]),
       ...[...store.places.values()].map(({ label }) => label),
       ...countries.map((code) => real.country(code)),
-      ...new Set([...store.records.values()].map((r) => r.endpointId)),
+      ...new Set(
+        [...store.records.values()].flatMap(({ endpointId, company }) =>
+          company ? [endpointId, company] : [endpointId],
+        ),
+      ),
     ];
   }
 
@@ -113,6 +119,7 @@ describe("privacy", () => {
     expect(leaks(html, setup)).toEqual([]);
     expect(html).not.toMatch(FLAG);
     expect(html).toContain("App 1");
+    expect(html).toContain("Company 1");
     expect(html).toContain("Country 1");
   });
 
@@ -121,6 +128,7 @@ describe("privacy", () => {
     const html = await openEverything();
     expect(leaks(html, setup)).toContain("Harbor");
     expect(leaks(html, setup)).toContain("Germany");
+    expect(leaks(html, setup)).toContain("Marmot Cloud");
     expect(html).toMatch(FLAG);
   });
 
@@ -135,16 +143,15 @@ describe("privacy", () => {
 
 describe("choosing an app", () => {
   it("reports the app of a row", async () => {
-    const { onApp } = show();
+    const { onApp } = show({ wide: true });
     await user.click(screen.getByRole("button", { name: /^Harbor, / }));
     expect(onApp.mock.calls).toEqual([[HARBOR]]);
   });
 
   it("shows one app and lets go of it again", async () => {
     const { onApp } = show({ appId: DRIFTSYNC, wide: true });
-    expect(screen.getByRole("heading", { name: /^Driftsync/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Driftsync" })).toBeTruthy();
     expect(text()).toMatch(/\d+% of all data/);
-    expect(text()).not.toContain("which apps are connected there");
 
     const row = screen.getByRole("button", { name: /^Driftsync, / });
     expect(row.ariaPressed).toBe("true");
@@ -153,64 +160,113 @@ describe("choosing an app", () => {
     expect(onApp.mock.calls).toEqual([[null], [null]]);
   });
 
-  it("compares apps by what is picked", async () => {
-    show();
-    const list = () =>
-      block("Which apps talk the most?")
-        .getAllByRole("button", { name: /, / })
-        .map((button) => button.ariaLabel);
-    expect(list()[0]).toMatch(/MB$/);
-    await user.click(screen.getByRole("radio", { name: "Addresses" }));
-    expect(list()[0]).toMatch(/^Harbor, \d+ addresses$/);
-    await user.click(screen.getByRole("radio", { name: "New" }));
-    expect(list()[0]).toMatch(/ new connections$/);
+  it("does not offer to open what is about this app only", () => {
+    show({ appId: DRIFTSYNC });
+    expect(
+      block("Companies").queryAllByRole("button", { expanded: false }),
+    ).toHaveLength(1); // The explanation.
+    expect(block("Companies").getAllByRole("listitem").length).toBeGreaterThan(
+      0,
+    );
   });
 });
 
-describe("a country", () => {
+describe("rankings", () => {
+  const labels = (heading: string) =>
+    block(heading)
+      .getAllByRole("button", { name: /, / })
+      .map((button) => button.ariaLabel);
+
+  it("go by data, and by addresses where none is counted", () => {
+    show({ wide: true });
+    for (const heading of ["Companies", "Apps", "Countries"]) {
+      expect(labels(heading)[0]).toMatch(/, [\d.]+\u00a0(MB|GB)$/);
+    }
+    cleanup();
+    show({ wide: true }, { counters: false });
+    for (const heading of ["Companies", "Apps", "Countries"]) {
+      expect(labels(heading)[0]).toMatch(/, \d+ addresses$/);
+    }
+  });
+
+  it("show the rest on request", async () => {
+    show();
+    const before = labels("Countries").length;
+    const more = block("Countries").getByRole("button", { name: /^Show all/ });
+    await user.click(more);
+    expect(labels("Countries").length).toBeGreaterThan(before);
+    await user.click(more);
+    expect(labels("Countries")).toHaveLength(before);
+  });
+
+  it("say for how many addresses the company is unknown", () => {
+    const store = fakeStore({ now: 10_000 });
+    store.put(
+      record({ company: "Marmot Cloud" }),
+      record(),
+      record({ scope: "private" }),
+    );
+    show({ store });
+    expect(text()).toContain("Company unknown for 1 of 2 internet addresses");
+    cleanup();
+    show({ store: fakeStore({ now: 10_000 }).put(record()) });
+    expect(text()).toContain("No company is known for these addresses");
+  });
+});
+
+describe("an entry", () => {
   function twoApps() {
     const store = fakeStore({ now: 10_000 });
-    const at = { placeId: "DE", ended: null };
+    const at = { placeId: "DE", company: "Marmot Cloud" };
     return store.put(
       record({ ...at, appId: "app:Harbor", endpointId: "203.0.113.1" }),
       record({ ...at, appId: "app:Harbor", endpointId: "203.0.113.2" }),
       record({ ...at, appId: "app:Quill", endpointId: "203.0.113.2" }),
-      record({ ...at, placeId: "JP", endpointId: "203.0.113.3" }),
+      record({ placeId: "JP", endpointId: "203.0.113.3" }),
     );
   }
 
-  it.each([false, true])(
-    "tells its addresses and apps, wide: %s",
-    async (w) => {
-      const { onApp } = show({ store: twoApps(), wide: w });
-      const world = block("Where in the world?");
-      const germany = world.getByRole("button", {
-        name: "Germany, 2 addresses",
-      });
-      expect(germany.ariaExpanded).toBe("false");
-      await user.click(germany);
-      expect(germany.ariaExpanded).toBe("true");
-      const details = document.getElementById(
-        germany.getAttribute("aria-controls")!,
-      )!;
-      expect(details.textContent.replace(/\s+/g, " ")).toContain(
-        "2 addresses, 3 connections.",
-      );
-      const apps = within(details).getAllByRole("button");
-      expect(
-        apps.map((b) => b.textContent.replace(/\s+/g, " ").trim()),
-      ).toEqual([
-        expect.stringMatching(/Harbor 2 addresses$/),
-        expect.stringMatching(/Quill 1 address$/),
-      ]);
-      await user.click(apps[1]!);
-      expect(onApp.mock.calls).toEqual([["app:Quill"]]);
+  it.each([
+    ["Countries", "Germany"],
+    ["Companies", "Marmot Cloud"],
+  ])("of %s opens to name its apps", async (heading, name) => {
+    const { onApp } = show({ store: twoApps() });
+    const entry = block(heading).getByRole("button", {
+      name: `${name}, 2 addresses`,
+    });
+    expect(entry.ariaExpanded).toBe("false");
+    await user.click(entry);
+    expect(entry.ariaExpanded).toBe("true");
+    const details = document.getElementById(
+      entry.getAttribute("aria-controls")!,
+    )!;
+    const apps = within(details).getAllByRole("button");
+    expect(apps.map((b) => b.textContent.replace(/\s+/g, " ").trim())).toEqual([
+      expect.stringMatching(/Harbor 2 addresses$/),
+      expect.stringMatching(/Quill 1 address$/),
+    ]);
+    await user.click(apps[1]!);
+    expect(onApp.mock.calls).toEqual([["app:Quill"]]);
 
-      await user.click(germany);
-      expect(germany.ariaExpanded).toBe("false");
-      expect(details.isConnected).toBe(false);
-    },
-  );
+    await user.click(entry);
+    expect(entry.ariaExpanded).toBe("false");
+    expect(details.isConnected).toBe(false);
+  });
+});
+
+describe("new companies", () => {
+  it("names the app that made contact, and when", () => {
+    show({ wide: true });
+    const rows = block("New companies").getAllByRole("listitem");
+    const said = rows.map((row) => row.textContent.replace(/\s+/g, " "));
+    expect(said).toEqual([expect.stringMatching(/Lynx Systems.*fetchctl.*:/)]);
+  });
+
+  it("says so when there are none", () => {
+    show({ wide: true, at: START + 5000 });
+    expect(block("New companies").queryAllByRole("listitem")).toEqual([]);
+    expect(text()).toContain("known when Radar began to watch");
+  });
 });
 
 describe("explanations", () => {
@@ -242,9 +298,9 @@ describe("explanations", () => {
 describe("honest states", () => {
   it("says so when nothing was observed yet", () => {
     show({ store: fakeStore({ now: 4000 }) });
-    expect(text()).toContain("Nobody has talked yet");
+    expect(text()).toContain("No connections yet");
     expect(text()).toContain("Radar has watched for 4 s");
-    expect(screen.queryByText("Fun facts")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Companies" })).toBeNull();
   });
 
   it("does not call it quiet when watching failed", () => {
@@ -258,7 +314,7 @@ describe("honest states", () => {
     };
     show({ store });
     expect(text()).toContain("Radar is not watching right now");
-    expect(text()).not.toContain("Nobody has talked yet");
+    expect(text()).not.toContain("No connections yet");
   });
 
   it("says so when the chosen app was not seen yet", () => {
@@ -270,21 +326,19 @@ describe("honest states", () => {
       alias: null,
     });
     show({ appId: "app:Quill", store });
-    expect(text()).toContain("Quill was quiet");
+    expect(text()).toContain("No connections of Quill seen");
   });
 
   it("shows no speed and no data without counters", () => {
     show({ wide: true }, { counters: false });
     expect(text()).toContain("macOS did not say how much data is moving");
     expect(text()).not.toMatch(/\d (KB|MB|GB)/);
-    expect(screen.queryByRole("radio", { name: "Data" })).toBeNull();
   });
 
   it("knows nothing about a moment in a gap", () => {
     show({ at: START + 200_000 }, { gap: [120, 300] });
     expect(text()).toContain("This Mac was asleep at");
-    expect(text().match(/not known/g)).toHaveLength(2);
-    expect(text()).not.toMatch(/downloading|uploading/);
+    expect(text().match(/Not known/g)).toHaveLength(2);
   });
 
   it("says why there are no countries", () => {
@@ -303,16 +357,6 @@ describe("honest states", () => {
     }
   });
 
-  it("marks demo data", async () => {
-    const store = makeWorld({ minutes: 1 });
-    store.status = STATUS;
-    const { rerender } = show({ store });
-    expect(screen.queryByText("Demo")).toBeNull();
-    store.status = { ...STATUS, mode: "demo" };
-    await rerender({ revision: store.revision + 1 });
-    expect(screen.getByText("Demo")).toBeTruthy();
-  });
-
   it("never looks past the playhead", async () => {
     const { rerender } = show({ at: START + 5000 });
     const early = text();
@@ -326,8 +370,8 @@ describe("honest states", () => {
   it("names the interval of a replay instead of its age", () => {
     const range = { start: START + 60_000, end: START + 120_000 };
     show({ range, at: range.end });
-    expect(text()).toContain("counted in this time");
-    expect(text()).not.toMatch(/since \d|min ago|before Radar started/);
+    expect(text()).toMatch(/\d\d:\d\d:\d\d to \d\d:\d\d:\d\d/);
+    expect(text()).not.toMatch(/Since \d|min ago|before Radar started/);
   });
 
   it("calls the numbers of a cut recap a minimum", () => {
@@ -374,10 +418,6 @@ describe("without seeing it", () => {
     for (const chart of document.querySelectorAll("svg")) {
       expect(chart.closest("[aria-hidden='true']")).not.toBeNull();
     }
-    expect(
-      block("What kind of traffic?").getAllByRole("listitem")[0],
-    ).toHaveProperty("textContent", expect.stringMatching(/\d+ connections?/));
-    expect(text()).toMatch(/\d+ still open, \d+ gone/);
   });
 
   it("reads out the moment under the pointer, gaps included", async () => {
@@ -410,27 +450,11 @@ describe("without seeing it", () => {
   });
 });
 
-it("has one name for all traffic that is not named", () => {
-  const store = fakeStore({ now: 10_000 });
-  const ports = [443, 443, 443, 443, 993, 993, 993, 53, 53, 123, 9999, 9999];
-  store.put(...ports.map((remotePort) => record({ remotePort })));
-  show({ store });
-  const rows = block("What kind of traffic?").getAllByRole("listitem");
-  const said = rows.map((row) => row.textContent.replace(/\s+/g, " ").trim());
-  expect(said).toEqual([
-    expect.stringMatching(/^Web pages and apps 33% \(4 connections\)$/),
-    expect.stringMatching(/^Mail 25%/),
-    expect.stringMatching(/^Looking up names 17%/),
-    expect.stringMatching(/^Something else 25% \(3 connections\)$/),
-  ]);
-});
-
 it("moves nothing with reduced motion", async () => {
   const { rerender } = show({ wide: true });
-  expect(document.querySelector(".strip")).toBeNull();
-  const lists = [...document.querySelectorAll("ol, ul.all, .side ul")];
-  expect(lists.length).toBeGreaterThan(2);
-  for (const list of lists) expect(list.classList).toContain("still");
+  const bars = [...document.querySelectorAll(".track > span")];
+  expect(bars.length).toBeGreaterThan(2);
+  for (const bar of bars) expect(bar.classList).toContain("still");
   await rerender({ reducedMotion: false });
-  expect(document.querySelector(".strip")).not.toBeNull();
+  expect(document.querySelector(".still")).toBeNull();
 });

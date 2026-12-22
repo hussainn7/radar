@@ -28,6 +28,8 @@
   --outgoing: #5cc8f2;
   --incoming: #f0b44c;
   --unknown: #8d96ab;
+  /* Bars of a ranking, where the length is all there is to say. */
+  --rank: #7f8fb8;
   --action: #ff5c72;
   --action-press: #e0465d;
   --live: #3ecf8e;

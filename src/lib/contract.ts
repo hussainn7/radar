@@ -70,7 +70,7 @@ export interface ViewFilter {
   appId: string | null;
   scopes: ReadonlySet<AddressScope> | null;
   direction: Direction | null;
-  /** Case-insensitive match on app, process, address, port and place. */
+  /** Case-insensitive match on app, process, address, port, place, company. */
   query: string;
 }
 
@@ -271,6 +271,7 @@ export interface InsightsProps {
   color: (appId: string) => string;
   /** What stands next to the name of an app. */
   picture: (appId: string) => Picture;
+  companyPicture: (name: string) => Picture;
   /** `false`: a column of about 320 px. `true`: the full Stats view. */
   wide: boolean;
   reducedMotion: boolean;

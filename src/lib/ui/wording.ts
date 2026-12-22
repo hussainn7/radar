@@ -1,6 +1,4 @@
 import type { Millis } from "../contract";
-import { kindOf } from "../insights/kinds";
-import { KIND_LABEL } from "../insights/words";
 import type { AddressScope } from "../ipc/generated/AddressScope";
 import type { CollectorError } from "../ipc/generated/CollectorError";
 import type { ConnectionRecord } from "../ipc/generated/ConnectionRecord";
@@ -14,6 +12,7 @@ import type { SocketState } from "../ipc/generated/SocketState";
 import type { Support } from "../ipc/generated/Support";
 import type { Transport } from "../ipc/generated/Transport";
 import { formatBytes, formatPreciseTime, formatTime } from "./format";
+import { KIND_LABEL, kindOf } from "./kinds";
 
 export function firstObserved(record: ConnectionRecord, now: Millis): string {
   const at = formatTime(record.firstSeen, now);
@@ -58,7 +57,7 @@ function servicePort(record: ConnectionRecord): number | null {
   return localTells && !remoteTells ? localPort : remotePort;
 }
 
-/** The same guess as in the insights, but the web says which of its ports. */
+/** A guess from the port. The web says which of its ports. */
 export function trafficKind(record: ConnectionRecord): string {
   const port = servicePort(record);
   if (port === null) return "Kind unknown";

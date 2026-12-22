@@ -156,6 +156,10 @@ function randomness(seed: number): () => number {
   };
 }
 
+const COMPANIES = ["Marmot Cloud", "Puffin CDN", "Otter Networks"];
+/** Nobody but the command line tool goes there, and not from the start. */
+const LATE = "Lynx Systems";
+
 interface Live {
   record: ConnectionRecord;
   habit: Habit;
@@ -199,6 +203,10 @@ export function makeWorld(options: WorldOptions = {}): FakeStore {
     const endpointId = local
       ? `192.168.1.${10 + slot}`
       : `203.0.113.${(index * 23 + slot) % 250}`;
+    const company =
+      habit.app.kind === "commandLine"
+        ? LATE
+        : COMPANIES[slot % COMPANIES.length]!;
     const udp = [123, 53, 3478, 19302, 5353].includes(port);
     const made = record({
       id,
@@ -208,6 +216,7 @@ export function makeWorld(options: WorldOptions = {}): FakeStore {
       remotePort: port,
       scope: local ? "private" : "public",
       placeId: known ? country : null,
+      company: local || slot % 9 === 5 ? null : company,
       transport: udp ? "udp" : port === 443 && slot % 5 === 1 ? "quic" : "tcp",
       firstSeen: now,
       preexisting,
@@ -312,6 +321,8 @@ export function makeWorld(options: WorldOptions = {}): FakeStore {
         bucket.bytesOut += up;
         tally(bucket.apps, habit.app.id, down, up);
         if (l.country) tally(bucket.countries, l.country, down, up);
+        const { company } = l.record;
+        if (company) tally(bucket.companies, company, down, up);
       }
     }
     fresh = false;

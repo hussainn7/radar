@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ringSegment, runs, smooth } from "./shapes";
+import { runs, smooth } from "./shapes";
 
 const numbers = (path: string) => path.match(/-?\d+(\.\d+)?/g)!.map(Number);
 
@@ -27,13 +27,4 @@ it("splits a series where it stops being known", () => {
     { known: true, items: [3] },
   ]);
   expect(runs([], known)).toEqual([]);
-});
-
-it("closes a ring that is all one thing", () => {
-  const path = numbers(ringSegment(50, 40, 0, 1));
-  const [startX, startY] = path;
-  expect([startX, startY]).toEqual([50, 10]);
-  // By way of the bottom, so that there is something to draw.
-  expect(path).toEqual(expect.arrayContaining([90]));
-  expect(path.slice(-2)).toEqual([50, 10]);
 });

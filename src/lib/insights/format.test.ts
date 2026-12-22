@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  amount,
-  clock,
-  duration,
-  people,
-  plural,
-  share,
-  speed,
-  text,
-} from "./format";
+import { amount, clock, duration, plural, share, speed, text } from "./format";
 
 const plain = (value: string) => value.replaceAll(" ", " ");
 
@@ -66,10 +57,7 @@ it("adds the date only for other days", () => {
   expect(clock(yesterday, noon)).toBe("21 Dec, 12:05");
 });
 
-it("counts and lists in words", () => {
+it("counts in words", () => {
   expect(plural(1, "address", "addresses")).toBe("1 address");
   expect(plural(1200, "connection")).toBe("1,200 connections");
-  expect(people(["Harbor"])).toBe("Harbor");
-  expect(people(["Harbor", "Quill"])).toBe("Harbor and Quill");
-  expect(people(["Harbor", "Quill", "Cadence"])).toBe("Harbor and 2 others");
 });

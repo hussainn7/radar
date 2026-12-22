@@ -13,6 +13,19 @@ export type Kind =
   | "nearby"
   | "other";
 
+export const KIND_LABEL: Record<Kind, string> = {
+  web: "Web pages and apps",
+  mail: "Mail",
+  time: "Setting the clock",
+  push: "Notifications",
+  names: "Looking up names",
+  files: "Sharing files",
+  remote: "Remote login",
+  calls: "Calls and streaming",
+  nearby: "Devices nearby",
+  other: "Something else",
+};
+
 /**
  * Ports as registered with IANA or documented by Apple, plus the ones in common
  * use (8080, 8443, 9100, Google's 5228 and 19302). Any program may use any
@@ -72,23 +85,5 @@ function kindOfPort(
       return local ?? "other";
     case "unknown":
       return remote ?? local ?? "other";
-  }
-}
-
-export type Zone = "internet" | "home" | "mac" | "other";
-
-export function zoneOf(scope: ConnectionRecord["scope"]): Zone {
-  switch (scope) {
-    case "public":
-      return "internet";
-    case "private":
-    case "linkLocal":
-    case "multicast":
-      return "home";
-    case "loopback":
-      return "mac";
-    case "reserved":
-    case "unknown":
-      return "other";
   }
 }

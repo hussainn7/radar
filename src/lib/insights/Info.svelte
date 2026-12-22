@@ -1,14 +1,12 @@
-<!-- @component A question mark that explains a number in one sentence. -->
+<!-- @component A question mark that explains what is next to it. -->
 <script lang="ts">
   interface Props {
     /** What is explained. */
     subject: string;
     text: string;
-    /** On a sticker the button takes the colour of its text. */
-    plain?: boolean;
   }
 
-  let { subject, text, plain = false }: Props = $props();
+  let { subject, text }: Props = $props();
 
   const id = $props.id();
   let open = $state(false);
@@ -27,7 +25,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<span class={{ plain }} bind:this={root} {onkeydown} {onfocusout}>
+<span bind:this={root} {onkeydown} {onfocusout}>
   <button
     type="button"
     aria-label="About “{subject}”"
@@ -44,15 +42,22 @@
   button {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 0;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
     background: var(--panel-raised);
     color: var(--text-soft);
-    font: 800 14px/1 var(--font);
-    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  /* Easier to hit than it looks. */
+  button::after {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    content: "";
   }
 
   button:hover,
@@ -61,38 +66,26 @@
     color: var(--ink);
   }
 
-  .plain button {
-    background: rgb(14 15 54 / 0.12);
-    color: var(--ink);
-  }
-
-  .plain button:hover,
-  .plain button[aria-expanded="true"] {
-    background: var(--ink);
-    color: var(--text);
-  }
-
   button:focus-visible {
-    outline: 3px solid var(--text);
-    outline-offset: 2px;
+    border-radius: 50%;
   }
 
-  .plain button:focus-visible {
-    outline-color: var(--ink);
-  }
-
-  /* Placed by the block or sticker around it, across its whole width. */
+  /* Placed by the heading around it, across its whole width. */
   .bubble {
     position: absolute;
-    top: calc(100% + 8px);
+    top: calc(100% + 6px);
     left: 0;
     right: 0;
     z-index: 3;
-    padding: 10px 14px;
+    max-width: 420px;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
     border-radius: var(--radius-m);
-    background: var(--text);
-    color: var(--ink);
-    font: 600 13px/1.4 var(--font);
+    background: var(--panel-raised);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
     text-align: left;
   }
 

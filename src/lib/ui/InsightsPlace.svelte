@@ -23,7 +23,6 @@
 
 <section class="panel" aria-label={title} tabindex="-1" {@attach layer(wide)}>
   <h2 class="visually-hidden">{title}</h2>
-  <!-- On the corner, so that the numbers get all of the panel. -->
   <button
     class="button round"
     aria-label="Close"
@@ -45,6 +44,7 @@
         names={session.names}
         color={session.color}
         picture={session.picture}
+        companyPicture={session.companyPicture}
         {wide}
         reducedMotion={session.reducedMotion}
         onApp={session.isolate}
@@ -55,6 +55,7 @@
 
 <style>
   p {
+    padding: 4px 34px 8px 0;
     color: var(--text-soft);
   }
 
@@ -63,21 +64,25 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    padding: 12px;
+    padding: 12px 14px;
     animation: appear 240ms var(--ease);
   }
 
   /* Rows reach a little over the column, for their highlight. */
   .scroller {
-    margin-inline: -6px;
-    padding-inline: 6px;
+    margin-inline: -8px;
+    padding-inline: 8px;
   }
 
+  /* Next to the title of the insights, which leaves room for it. */
   button {
     position: absolute;
-    top: -13px;
-    right: -13px;
+    top: 10px;
+    right: 10px;
     z-index: 1;
-    border: var(--stroke) solid var(--line);
+  }
+
+  .button {
+    --face: transparent;
   }
 </style>

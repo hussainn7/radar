@@ -1,6 +1,5 @@
 import type { RecordStore } from "../contract";
 import type { ConnectionRecord } from "../ipc/generated/ConnectionRecord";
-import { kindOf, zoneOf, type Kind, type Zone } from "./kinds";
 
 /** Turns texts or pairs into small numbers, so that counting needs no hashing. */
 class Numbers<T extends string | number> {
@@ -24,28 +23,70 @@ class Numbers<T extends string | number> {
 
 /** More than there can be. Small, because engines hash 32-bit numbers faster. */
 const APPS = 2 ** 16;
-const COUNTRIES = 2 ** 10;
+
+/** A country or company, and what a record is one of within it. */
+export interface Cell {
+  readonly group: number;
+  /** One app in one group. */
+  readonly visit: number;
+  /** One endpoint in one group. */
+  readonly spot: number;
+  /** One endpoint of one app in one group. */
+  readonly stop: number;
+}
 
 /** A record with everything about it that does not depend on the playhead. */
 export interface Row {
   record: ConnectionRecord;
-  readonly kind: Kind;
-  readonly zone: Zone;
   readonly app: number;
   readonly endpoint: number;
   /** One endpoint of one app. */
   readonly contact: number;
   /** A place is known, even if it names no country. */
   readonly located: boolean;
-  /** `-1` without a country, as are the three numbers below. */
-  readonly country: number;
-  /** One app in one country. */
-  readonly visit: number;
-  /** One endpoint in one country. */
-  readonly spot: number;
-  /** One endpoint of one app in one country. */
-  readonly stop: number;
+  readonly country: Cell | null;
+  readonly company: Cell | null;
 }
+
+/** Gives out the numbers of all countries, or of all companies. */
+export class Groups {
+  readonly #keys = new Numbers<string>();
+  readonly #visits = new Numbers<number>();
+  readonly #spots = new Numbers<number>();
+  readonly #stops = new Numbers<number>();
+  readonly #most: number;
+
+  /** `most`: more than there can be. */
+  constructor(most: number) {
+    this.#most = most;
+  }
+
+  cell(key: string, app: number, endpoint: number, contact: number): Cell {
+    const group = this.#keys.of(key);
+    return {
+      group,
+      visit: this.#visits.of(app * this.#most + group),
+      spot: this.#spots.of(endpoint * this.#most + group),
+      stop: this.#stops.of(contact * this.#most + group),
+    };
+  }
+
+  key(group: number): string {
+    return this.#keys.values[group]!;
+  }
+
+  get sizes() {
+    return {
+      groups: this.#keys.size,
+      visits: this.#visits.size,
+      spots: this.#spots.size,
+      stops: this.#stops.size,
+    };
+  }
+}
+
+const newCountries = () => new Groups(2 ** 10);
+const newCompanies = () => new Groups(2 ** 17);
 
 /**
  * Keeps a row per record from one revision of a store to the next. An update
@@ -55,14 +96,13 @@ export class Catalog {
   readonly #store: RecordStore;
   #rows = new Map<number, Row>();
   #list: Row[] = [];
-  #countries = new Map<string, string | null>();
+  /** Country by place. */
+  readonly #codes = new Map<string, string | null>();
   #apps = new Numbers<string>();
   #endpoints = new Numbers<string>();
-  #codes = new Numbers<string>();
   #contacts = new Numbers<number>();
-  #visits = new Numbers<number>();
-  #spots = new Numbers<number>();
-  #stops = new Numbers<number>();
+  countries = newCountries();
+  companies = newCompanies();
   /** Some record names a place the store does not know yet. */
   #waiting = false;
   /** Rows built so far. Tells tests how much work an update was. */
@@ -79,21 +119,13 @@ export class Catalog {
   get sizes() {
     return {
       apps: this.#apps.size,
-      countries: this.#codes.size,
       endpoints: this.#endpoints.size,
       contacts: this.#contacts.size,
-      visits: this.#visits.size,
-      spots: this.#spots.size,
-      stops: this.#stops.size,
     };
   }
 
   appId(app: number): string {
     return this.#apps.values[app]!;
-  }
-
-  countryCode(country: number): string {
-    return this.#codes.values[country]!;
   }
 
   update(): void {
@@ -130,10 +162,10 @@ export class Catalog {
   #placesChanged(): boolean {
     let changed = false;
     for (const [id, { countryCode }] of this.#store.places) {
-      const known = this.#countries.get(id);
+      const known = this.#codes.get(id);
       if (known === countryCode) continue;
       changed ||= known !== undefined || this.#waiting;
-      this.#countries.set(id, countryCode);
+      this.#codes.set(id, countryCode);
     }
     return changed;
   }
@@ -142,35 +174,30 @@ export class Catalog {
     this.#rows = new Map();
     this.#apps = new Numbers();
     this.#endpoints = new Numbers();
-    this.#codes = new Numbers();
     this.#contacts = new Numbers();
-    this.#visits = new Numbers();
-    this.#spots = new Numbers();
-    this.#stops = new Numbers();
+    this.countries = newCountries();
+    this.companies = newCompanies();
     this.#waiting = false;
   }
 
   #build(record: ConnectionRecord): Row {
     this.built += 1;
-    const app = this.#apps.of(record.appId);
-    const endpoint = this.#endpoints.of(record.endpointId);
+    const { appId, endpointId, placeId, company } = record;
+    const app = this.#apps.of(appId);
+    const endpoint = this.#endpoints.of(endpointId);
     const contact = this.#contacts.of(endpoint * APPS + app);
-    const { placeId } = record;
-    const code = placeId === null ? undefined : this.#countries.get(placeId);
+    const code = placeId === null ? undefined : this.#codes.get(placeId);
     if (placeId !== null && code === undefined) this.#waiting = true;
-    const country = code ? this.#codes.of(code) : -1;
     return {
       record,
-      kind: kindOf(record),
-      zone: zoneOf(record.scope),
       app,
       endpoint,
       contact,
       located: code !== undefined,
-      country,
-      visit: code ? this.#visits.of(app * COUNTRIES + country) : -1,
-      spot: code ? this.#spots.of(endpoint * COUNTRIES + country) : -1,
-      stop: code ? this.#stops.of(contact * COUNTRIES + country) : -1,
+      country: code ? this.countries.cell(code, app, endpoint, contact) : null,
+      company: company
+        ? this.companies.cell(company, app, endpoint, contact)
+        : null,
     };
   }
 }
@@ -181,10 +208,7 @@ function sameIdentity(a: ConnectionRecord, b: ConnectionRecord): boolean {
     a.appId === b.appId &&
     a.endpointId === b.endpointId &&
     a.placeId === b.placeId &&
-    a.scope === b.scope &&
-    a.direction === b.direction &&
-    a.remotePort === b.remotePort &&
-    a.localPort === b.localPort
+    a.company === b.company
   );
 }
 

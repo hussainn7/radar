@@ -1,10 +1,7 @@
 import type { Millis, RecordStore } from "../contract";
 import type { Gap } from "../ipc/generated/Gap";
 import type { Recap } from "../ipc/generated/Recap";
-import type { Transport } from "../ipc/generated/Transport";
-import { Catalog, Tally, type Row } from "./catalog";
-import { findFacts, type Contender, type Fact } from "./facts";
-import type { Kind, Zone } from "./kinds";
+import { Catalog, Tally, type Cell, type Groups, type Row } from "./catalog";
 import {
   bucketSpan,
   peaksOf,
@@ -30,9 +27,8 @@ export interface Counts {
   /** Distinct remote addresses. */
   addresses: number;
   connections: number;
+  companies: number;
   countries: number;
-  /** Connections that began while Radar was watching. */
-  fresh: number;
 }
 
 export interface AppInsight extends Counts, Flow {
@@ -41,8 +37,9 @@ export interface AppInsight extends Counts, Flow {
   counted: boolean;
 }
 
-export interface CountryInsight {
-  code: string;
+/** A country, by its ISO code, or a company, by its name. */
+export interface GroupInsight {
+  key: string;
   addresses: number;
   connections: number;
   /** `null` where it is not known, which is always so for a single app. */
@@ -51,18 +48,11 @@ export interface CountryInsight {
   apps: { appId: string; addresses: number; connections: number }[];
 }
 
-export interface Slice<Key extends string> {
-  key: Key;
-  connections: number;
-}
-
-/** Connections by how long they were observed. */
-export interface Stay {
-  /** `null` for the last, open-ended one. */
-  underMs: number | null;
-  /** Still observed at the playhead, so it lasts at least that long. */
-  open: number;
-  gone: number;
+/** A company that was not seen before, and the app that contacted it first. */
+export interface FirstContact {
+  company: string;
+  appId: string;
+  at: Millis;
 }
 
 export interface Speed {
@@ -101,8 +91,6 @@ export interface Insights {
   /** Connections were left out, so every count is a minimum. */
   minimum: boolean;
   counts: Counts;
-  /** Of all apps, also when one is chosen. */
-  everyone: Counts;
   data: DataTotals | null;
   noData: NoData | null;
   /** Part of all counted data. Only for a chosen app. */
@@ -110,27 +98,21 @@ export interface Insights {
   speed: Speed | null;
   /** All apps in no particular order. See `rankApps`. */
   apps: AppInsight[];
-  /** In no particular order. See `rankCountries`. */
-  countries: CountryInsight[];
-  /** Most connections first, but `other` last. */
-  kinds: Slice<Kind>[];
-  zones: Slice<Zone>[];
-  transports: Slice<Transport>[];
-  started: { fresh: number; already: number };
-  stays: Stay[];
-  /** Internet addresses with and without a known place. */
-  located: { known: number; unknown: number };
-  facts: Fact[];
+  /** In no particular order. See `rankGroups`. */
+  countries: GroupInsight[];
+  companies: GroupInsight[];
+  /** Newest first. */
+  firstContacts: FirstContact[];
+  /** Addresses on the internet, and how many of them are known better. */
+  internet: { addresses: number; located: number; named: number };
 }
-
-export const STAY_LIMITS = [10_000, 60_000, 600_000] as const;
 
 /**
  * Everything the insights panel shows, from what was observed up to the
  * playhead. Asking again for the same moment returns the same object.
  *
- * Connections inside this Mac are left out of everything but `zones`, as in the
- * rest of Radar. A connection counts if any part of it lies in the period.
+ * Connections inside this Mac are left out, as in the rest of Radar. A
+ * connection counts if any part of it lies in the period.
  */
 export function deriveInsights(query: InsightsQuery): Insights {
   let engine = engines.get(query.store);
@@ -146,17 +128,58 @@ const engines = new WeakMap<RecordStore, Engine>();
 interface AppSum extends Counts {
   app: number;
   counted: number;
-  longestMs: number;
-  longestOpen: boolean;
 }
 
-interface CountrySum {
-  code: string;
+interface GroupSum {
+  key: string;
   addresses: number;
   connections: number;
-  first: Millis;
-  already: boolean;
   apps: Map<number, { addresses: number; connections: number }>;
+}
+
+/** Counts by country or by company. */
+class Grouping {
+  readonly #seen = {
+    groups: new Tally(),
+    visits: new Tally(),
+    spots: new Tally(),
+    stops: new Tally(),
+  };
+  #groups!: Groups;
+  #byNumber: GroupSum[] = [];
+  sums: GroupSum[] = [];
+
+  reset(groups: Groups): void {
+    const { sizes } = groups;
+    this.#groups = groups;
+    this.#seen.groups.reset(sizes.groups);
+    this.#seen.visits.reset(sizes.visits);
+    this.#seen.spots.reset(sizes.spots);
+    this.#seen.stops.reset(sizes.stops);
+    this.#byNumber = new Array(sizes.groups);
+    this.sums = [];
+  }
+
+  /** Whether the app was not counted in this group before. */
+  visits(cell: Cell): boolean {
+    return this.#seen.visits.first(cell.visit);
+  }
+
+  add(cell: Cell, app: number): void {
+    let sum = this.#byNumber[cell.group];
+    if (!sum) {
+      const key = this.#groups.key(cell.group);
+      sum = { key, addresses: 0, connections: 0, apps: new Map() };
+      this.#byNumber[cell.group] = sum;
+      this.sums.push(sum);
+    }
+    sum.connections += 1;
+    if (this.#seen.spots.first(cell.spot)) sum.addresses += 1;
+    let part = sum.apps.get(app);
+    if (!part) sum.apps.set(app, (part = { addresses: 0, connections: 0 }));
+    part.connections += 1;
+    if (this.#seen.stops.first(cell.stop)) part.addresses += 1;
+  }
 }
 
 class Engine {
@@ -165,17 +188,12 @@ class Engine {
   #revision: number | null = null;
   #last: { query: InsightsQuery; result: Insights } | null = null;
   #traffic: { key: string; result: Traffic | null } | null = null;
-  readonly #seen = {
-    endpoints: new Tally(),
-    contacts: new Tally(),
-    visits: new Tally(),
-    spots: new Tally(),
-    stops: new Tally(),
-    countries: new Tally(),
-    internet: new Tally(),
-    located: new Tally(),
-    own: new Tally(),
-  };
+  readonly #contacts = new Tally();
+  readonly #own = new Tally();
+  readonly #located = new Tally();
+  readonly #named = new Tally();
+  readonly #countries = new Grouping();
+  readonly #companies = new Grouping();
 
   constructor(store: RecordStore) {
     this.#store = store;
@@ -203,7 +221,7 @@ class Engine {
     const start = range ? range.start : store.historyStart;
     const end = range ? Math.min(at, range.end) : at;
     const gap = store.gaps.find((g) => g.start < at && at < g.end) ?? null;
-    const sums = this.#count(start, end, range !== null, appId);
+    const sums = this.#count(start, end, appId);
     const read = this.#readTraffic(range ? range.start : null, end, appId);
     const recap = this.#recapOf(range, end);
     const traffic = recap ? withRecap(read, recap) : read;
@@ -215,25 +233,10 @@ class Engine {
         : (traffic.apps.get(appId) ?? { down: 0, up: 0 }));
     const moved = own !== null && own.down + own.up > 0;
     const measured = own !== null && (moved || sums.counted > 0);
-
-    const apps = sums.apps.map((sum): AppInsight => {
-      const id = this.#catalog.appId(sum.app);
-      const flow = traffic?.apps.get(id);
-      return {
-        appId: id,
-        addresses: sum.addresses,
-        connections: sum.connections,
-        countries: sum.countries,
-        fresh: sum.fresh,
-        down: flow?.down ?? 0,
-        up: flow?.up ?? 0,
-        counted:
-          traffic !== null &&
-          (sum.counted > 0 || (flow !== undefined && flow.down + flow.up > 0)),
-      };
-    });
     const totalBytes = traffic ? traffic.total.down + traffic.total.up : 0;
     const points = measured ? traffic!.points : [];
+    // How much one app moved to whom is not kept.
+    const byGroup = appId === null && measured ? traffic : null;
 
     return {
       appId,
@@ -241,9 +244,8 @@ class Engine {
       minimum: recap?.truncated ?? false,
       live: at >= store.now,
       gap,
-      empty: sums.zones.size === 0,
+      empty: sums.empty,
       counts: sums.counts,
-      everyone: sums.everyone,
       data: measured
         ? {
             ...own!,
@@ -266,14 +268,35 @@ class Engine {
             peak: peaksOf(points),
           }
         : null,
-      apps,
-      countries: sums.countries.map((sum) => ({
-        code: sum.code,
-        addresses: sum.addresses,
-        connections: sum.connections,
-        bytes:
-          appId === null && measured ? bytesFrom(traffic!, sum.code) : null,
-        apps: [...sum.apps]
+      apps: sums.apps.map(({ app, counted, ...counts }) => {
+        const id = this.#catalog.appId(app);
+        const flow = traffic?.apps.get(id) ?? { down: 0, up: 0 };
+        return {
+          ...counts,
+          ...flow,
+          appId: id,
+          counted: traffic !== null && counted + flow.down + flow.up > 0,
+        };
+      }),
+      countries: this.#groups(this.#countries.sums, byGroup?.countries),
+      companies: this.#groups(this.#companies.sums, byGroup?.companies),
+      firstContacts: sums.firstContacts,
+      internet: sums.internet,
+    };
+  }
+
+  #groups(
+    sums: readonly GroupSum[],
+    flows: ReadonlyMap<string, Flow> | undefined,
+  ): GroupInsight[] {
+    return sums.map(({ key, addresses, connections, apps }) => {
+      const flow = flows?.get(key);
+      return {
+        key,
+        addresses,
+        connections,
+        bytes: flows ? (flow ? flow.down + flow.up : 0) : null,
+        apps: [...apps]
           .map(([app, of]) => ({ appId: this.#catalog.appId(app), ...of }))
           .sort(
             (a, b) =>
@@ -281,165 +304,85 @@ class Engine {
               b.connections - a.connections ||
               compare(a.appId, b.appId),
           ),
-      })),
-      kinds: slices(sums.kinds, "other"),
-      zones: slices(sums.zones, "other"),
-      transports: slices(sums.transports, "other"),
-      started: {
-        fresh: sums.counts.fresh,
-        already: sums.counts.connections - sums.counts.fresh,
-      },
-      stays: sums.stays,
-      located: sums.located,
-      facts: findFacts({
-        apps: this.#contenders(apps, sums.apps),
-        appId,
-        countries: sums.countries.map(({ code, first, already }) => ({
-          code,
-          at: first,
-          already,
-        })),
-        totalBytes,
-        unlistedBytes: traffic?.unlisted ?? 0,
-        points,
-        stepMs: traffic?.stepMs ?? 0,
-      }),
-    };
+      };
+    });
   }
 
   /** One pass over all records. */
-  #count(start: Millis, end: Millis, clipped: boolean, appId: string | null) {
-    const { sizes, rows } = this.#catalog;
-    const seen = this.#seen;
-    seen.endpoints.reset(sizes.endpoints);
-    seen.contacts.reset(sizes.contacts);
-    seen.visits.reset(sizes.visits);
-    seen.spots.reset(sizes.spots);
-    seen.stops.reset(sizes.stops);
-    seen.countries.reset(sizes.countries);
-    seen.internet.reset(sizes.endpoints);
-    seen.located.reset(sizes.endpoints);
-    seen.own.reset(sizes.endpoints);
+  #count(start: Millis, end: Millis, appId: string | null) {
+    const catalog = this.#catalog;
+    const { sizes, rows } = catalog;
+    this.#contacts.reset(sizes.contacts);
+    this.#own.reset(sizes.endpoints);
+    this.#located.reset(sizes.endpoints);
+    this.#named.reset(sizes.endpoints);
+    this.#countries.reset(catalog.countries);
+    this.#companies.reset(catalog.companies);
 
     const now = this.#store.now;
-    const everyone = noCounts();
-    const mine = noCounts();
+    const counts = noCounts();
+    const internet = { addresses: 0, located: 0, named: 0 };
     const byApp: AppSum[] = new Array(sizes.apps);
-    const byCountry: CountrySum[] = new Array(sizes.countries);
     const apps: AppSum[] = [];
-    const countries: CountrySum[] = [];
-    const kinds = new Map<Kind, number>();
-    const zones = new Map<Zone, number>();
-    const transports = new Map<Transport, number>();
-    const located = { known: 0, unknown: 0 };
-    const stays: Stay[] = [...STAY_LIMITS, null].map((underMs) => ({
-      underMs,
-      open: 0,
-      gone: 0,
-    }));
+    /** The earliest row of every company, even from before the period. */
+    const earliest: Row[] = new Array(catalog.companies.sizes.groups);
     let counted = 0;
+    let empty = true;
 
     for (const row of rows) {
-      const { record } = row;
+      const { record, company, country } = row;
       const { firstSeen, ended } = record;
       if (firstSeen > end) continue;
-      const lastSeen = ended ? ended.lastSeen : now;
-      if (lastSeen < start) continue;
       const chosen = appId === null || record.appId === appId;
-      if (chosen) increase(zones, row.zone);
-      if (row.zone === "mac") continue;
+      if (chosen && company && isEarlier(row, earliest[company.group])) {
+        earliest[company.group] = row;
+      }
+      if ((ended ? ended.lastSeen : now) < start) continue;
+      if (chosen) empty = false;
+      if (record.scope === "loopback") continue;
 
       let app = byApp[row.app];
       if (!app) {
-        app = newAppSum(row.app);
+        app = { ...noCounts(), app: row.app, counted: 0 };
         byApp[row.app] = app;
         apps.push(app);
       }
-      const fresh = !record.preexisting && firstSeen >= start;
       const reliable = record.counters?.reliable === true;
-      const open = ended === null || lastSeen >= end;
-      const from = clipped ? Math.max(firstSeen, start) : firstSeen;
-      const ms = Math.max(0, Math.min(lastSeen, end) - from);
-
       app.connections += 1;
-      everyone.connections += 1;
-      if (seen.contacts.first(row.contact)) app.addresses += 1;
-      if (seen.endpoints.first(row.endpoint)) everyone.addresses += 1;
-      if (row.country >= 0) {
-        if (seen.visits.first(row.visit)) app.countries += 1;
-        if (seen.countries.first(row.country)) everyone.countries += 1;
-      }
-      if (fresh) {
-        app.fresh += 1;
-        everyone.fresh += 1;
-      }
       if (reliable) app.counted += 1;
-      if (ms > app.longestMs) {
-        app.longestMs = ms;
-        app.longestOpen = open;
-      } else if (ms === app.longestMs) {
-        app.longestOpen ||= open;
-      }
+      if (this.#contacts.first(row.contact)) app.addresses += 1;
+      if (country && this.#countries.visits(country)) app.countries += 1;
+      if (company && this.#companies.visits(company)) app.companies += 1;
       if (!chosen) continue;
 
-      mine.connections += 1;
-      if (fresh) mine.fresh += 1;
+      counts.connections += 1;
       if (reliable) counted += 1;
-      if (seen.own.first(row.endpoint)) mine.addresses += 1;
-      increase(kinds, row.kind);
-      increase(transports, record.transport);
-      const stay = stays[stayIndex(ms)]!;
-      if (open) stay.open += 1;
-      else stay.gone += 1;
-      if (row.zone === "internet") {
-        if (seen.internet.first(row.endpoint)) located.unknown += 1;
-        if (row.located && seen.located.first(row.endpoint)) {
-          located.known += 1;
-          located.unknown -= 1;
-        }
+      const isPublic = record.scope === "public";
+      if (this.#own.first(row.endpoint)) {
+        counts.addresses += 1;
+        if (isPublic) internet.addresses += 1;
       }
-      if (row.country >= 0) {
-        let country = byCountry[row.country];
-        if (!country) {
-          country = newCountrySum(this.#catalog.countryCode(row.country));
-          byCountry[row.country] = country;
-          countries.push(country);
-        }
-        this.#addTo(country, row, fresh);
+      if (isPublic && row.located && this.#located.first(row.endpoint)) {
+        internet.located += 1;
       }
+      if (isPublic && company && this.#named.first(row.endpoint)) {
+        internet.named += 1;
+      }
+      if (country) this.#countries.add(country, row.app);
+      if (company) this.#companies.add(company, row.app);
     }
-    mine.countries = countries.length;
-    return {
-      counts: mine,
-      everyone,
-      counted,
-      apps,
-      countries,
-      kinds,
-      zones,
-      transports,
-      stays,
-      located,
-    };
-  }
+    counts.countries = this.#countries.sums.length;
+    counts.companies = this.#companies.sums.length;
 
-  #addTo(country: CountrySum, row: Row, fresh: boolean): void {
-    const { firstSeen } = row.record;
-    country.connections += 1;
-    if (this.#seen.spots.first(row.spot)) country.addresses += 1;
-    if (firstSeen < country.first) {
-      country.first = firstSeen;
-      country.already = !fresh;
-    } else if (firstSeen === country.first) {
-      country.already ||= !fresh;
-    }
-    let app = country.apps.get(row.app);
-    if (!app) {
-      app = { addresses: 0, connections: 0 };
-      country.apps.set(row.app, app);
-    }
-    app.connections += 1;
-    if (this.#seen.stops.first(row.stop)) app.addresses += 1;
+    const firstContacts = earliest
+      .flatMap(({ record }): FirstContact[] => {
+        const { firstSeen: at, preexisting, company, appId } = record;
+        return preexisting || at < start
+          ? []
+          : [{ company: company!, appId, at }];
+      })
+      .sort((a, b) => b.at - a.at || compare(a.company, b.company));
+    return { counts, counted, apps, internet, empty, firstContacts };
   }
 
   /** Stays the same while the playhead moves within one step. */
@@ -475,73 +418,53 @@ class Engine {
     if (traffic === null && first && end < first.start) return "forgotten";
     return traffic === null || counts.connections === 0 ? "soon" : "uncounted";
   }
-
-  /** Sockets without a known owner are no app that could win anything. */
-  #contenders(
-    apps: readonly AppInsight[],
-    sums: readonly AppSum[],
-  ): Contender[] {
-    const contenders: Contender[] = [];
-    apps.forEach((app, index) => {
-      const kind = this.#store.apps.get(app.appId)?.kind;
-      if (kind === undefined || kind === "unattributed") return;
-      const { counted, longestMs, longestOpen } = sums[index]!;
-      contenders.push({
-        appId: app.appId,
-        countries: app.countries,
-        fresh: app.fresh,
-        connections: app.connections,
-        counted,
-        bytes: app.counted ? app.down + app.up : null,
-        longestMs,
-        longestOpen,
-      });
-    });
-    return contenders;
-  }
 }
 
-export type AppMetric = "data" | "addresses" | "countries" | "fresh";
-export type CountryMetric = "addresses" | "connections" | "data";
+export type Metric = "data" | "addresses";
 
-export function appValue(app: AppInsight, metric: AppMetric): number {
-  return metric === "data" ? app.down + app.up : app[metric];
+export function appValue(app: AppInsight, metric: Metric): number {
+  return metric === "data" ? app.down + app.up : app.addresses;
 }
 
-export function countryValue(
-  country: CountryInsight,
-  metric: CountryMetric,
-): number {
-  return metric === "data" ? (country.bytes ?? 0) : country[metric];
+export function groupValue(group: GroupInsight, metric: Metric): number {
+  return metric === "data" ? (group.bytes ?? 0) : group.addresses;
 }
 
-/** Largest first, without those that have none. */
+/** Largest first. Those with nothing to show come last. */
 export function rankApps(
   apps: readonly AppInsight[],
-  metric: AppMetric,
+  metric: Metric,
 ): AppInsight[] {
-  return apps
-    .filter((app) => appValue(app, metric) > 0)
-    .sort(
-      (a, b) =>
-        appValue(b, metric) - appValue(a, metric) ||
-        b.connections - a.connections ||
-        compare(a.appId, b.appId),
-    );
+  return apps.toSorted(
+    (a, b) =>
+      appValue(b, metric) - appValue(a, metric) ||
+      b.addresses - a.addresses ||
+      b.connections - a.connections ||
+      compare(a.appId, b.appId),
+  );
 }
 
-export function rankCountries(
-  countries: readonly CountryInsight[],
-  metric: CountryMetric,
-): CountryInsight[] {
-  return countries
-    .filter((country) => countryValue(country, metric) > 0)
-    .sort(
-      (a, b) =>
-        countryValue(b, metric) - countryValue(a, metric) ||
-        b.connections - a.connections ||
-        compare(a.code, b.code),
-    );
+export function rankGroups(
+  groups: readonly GroupInsight[],
+  metric: Metric,
+): GroupInsight[] {
+  return groups.toSorted(
+    (a, b) =>
+      groupValue(b, metric) - groupValue(a, metric) ||
+      b.addresses - a.addresses ||
+      b.connections - a.connections ||
+      compare(a.key, b.key),
+  );
+}
+
+/** Of two at the same moment, the one that was open already. */
+function isEarlier({ record }: Row, than: Row | undefined): boolean {
+  if (!than) return true;
+  const { firstSeen, preexisting } = than.record;
+  return (
+    record.firstSeen < firstSeen ||
+    (record.firstSeen === firstSeen && record.preexisting && !preexisting)
+  );
 }
 
 function sameQuery(a: InsightsQuery, b: InsightsQuery): boolean {
@@ -554,56 +477,7 @@ function sameQuery(a: InsightsQuery, b: InsightsQuery): boolean {
 }
 
 function noCounts(): Counts {
-  return { addresses: 0, connections: 0, countries: 0, fresh: 0 };
-}
-
-function newAppSum(app: number): AppSum {
-  return {
-    ...noCounts(),
-    app,
-    counted: 0,
-    longestMs: 0,
-    longestOpen: false,
-  };
-}
-
-function newCountrySum(code: string): CountrySum {
-  return {
-    code,
-    addresses: 0,
-    connections: 0,
-    first: Infinity,
-    already: false,
-    apps: new Map(),
-  };
-}
-
-function stayIndex(ms: number): number {
-  const index = STAY_LIMITS.findIndex((limit) => ms < limit);
-  return index === -1 ? STAY_LIMITS.length : index;
-}
-
-function bytesFrom(traffic: Traffic, code: string): number {
-  const flow = traffic.countries.get(code);
-  return flow ? flow.down + flow.up : 0;
-}
-
-function increase<Key>(counts: Map<Key, number>, key: Key): void {
-  counts.set(key, (counts.get(key) ?? 0) + 1);
-}
-
-function slices<Key extends string>(
-  counts: ReadonlyMap<Key, number>,
-  last: Key,
-): Slice<Key>[] {
-  return [...counts]
-    .map(([key, connections]) => ({ key, connections }))
-    .sort(
-      (a, b) =>
-        Number(a.key === last) - Number(b.key === last) ||
-        b.connections - a.connections ||
-        compare(a.key, b.key),
-    );
+  return { addresses: 0, connections: 0, companies: 0, countries: 0 };
 }
 
 function compare(a: string, b: string): number {

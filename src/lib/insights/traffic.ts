@@ -1,5 +1,6 @@
-import type { Millis } from "../contract";
+import type { Millis, RecordStore } from "../contract";
 import type { ActivityBucket } from "../ipc/generated/ActivityBucket";
+import type { GroupActivity } from "../ipc/generated/GroupActivity";
 import type { Recap } from "../ipc/generated/Recap";
 
 /** Bytes, or bytes per second. */
@@ -35,8 +36,7 @@ export interface Traffic {
   total: Flow;
   apps: ReadonlyMap<string, Flow>;
   countries: ReadonlyMap<string, Flow>;
-  /** Bytes in the total that no listed app accounts for. */
-  unlisted: number;
+  companies: ReadonlyMap<string, Flow>;
 }
 
 /** As many steps as the engine keeps. Bounds the fill after a long gap. */
@@ -72,19 +72,15 @@ export function readTraffic(
   const total: Flow = { down: 0, up: 0 };
   const apps = new Map<string, Flow>();
   const countries = new Map<string, Flow>();
+  const companies = new Map<string, Flow>();
   let watchedMs = 0;
-  let listed = 0;
   for (const bucket of buckets) {
     watchedMs += bucket.observedMs;
     total.down += bucket.bytesIn;
     total.up += bucket.bytesOut;
-    for (const app of bucket.apps) {
-      add(apps, app.key, app.bytesIn, app.bytesOut);
-      listed += app.bytesIn + app.bytesOut;
-    }
-    for (const country of bucket.countries) {
-      add(countries, country.key, country.bytesIn, country.bytesOut);
-    }
+    addAll(apps, bucket.apps);
+    addAll(countries, bucket.countries);
+    addAll(companies, bucket.companies);
   }
   return {
     stepMs: last.durationMs,
@@ -96,7 +92,7 @@ export function readTraffic(
     total,
     apps,
     countries,
-    unlisted: Math.max(0, total.down + total.up - listed),
+    companies,
   };
 }
 
@@ -105,26 +101,22 @@ export function readTraffic(
  * it, so adding up those inside would miss a few seconds at either end.
  */
 export function withRecap(traffic: Traffic | null, recap: Recap): Traffic {
-  const apps = new Map(
-    recap.apps.map((app) => [
-      app.appId,
-      { down: app.bytesIn, up: app.bytesOut },
-    ]),
-  );
-  let listed = 0;
-  for (const { down, up } of apps.values()) listed += down + up;
-  const total = { down: recap.bytesIn, up: recap.bytesOut };
   return {
     stepMs: traffic?.stepMs ?? 0,
     points: traffic?.points ?? [],
     now: traffic?.now ?? null,
     countries: traffic?.countries ?? new Map(),
+    companies: traffic?.companies ?? new Map(),
     since: recap.startedAt,
     until: recap.endedAt,
     watchedMs: recap.observedMs,
-    total,
-    apps,
-    unlisted: Math.max(0, total.down + total.up - listed),
+    total: { down: recap.bytesIn, up: recap.bytesOut },
+    apps: new Map(
+      recap.apps.map((app) => [
+        app.appId,
+        { down: app.bytesIn, up: app.bytesOut },
+      ]),
+    ),
   };
 }
 
@@ -150,15 +142,44 @@ function endOf(bucket: ActivityBucket): Millis {
   return bucket.start + bucket.durationMs;
 }
 
-function add(sums: Map<string, Flow>, key: string, down: number, up: number) {
-  const sum = sums.get(key);
-  if (sum) {
-    sum.down += down;
-    sum.up += up;
-  } else {
-    sums.set(key, { down, up });
+function addAll(sums: Map<string, Flow>, groups: readonly GroupActivity[]) {
+  for (const { key, bytesIn, bytesOut } of groups) {
+    const sum = sums.get(key);
+    if (sum) {
+      sum.down += bytesIn;
+      sum.up += bytesOut;
+    } else {
+      sums.set(key, { down: bytesIn, up: bytesOut });
+    }
   }
 }
+
+/** Data of every app up to the playhead, or in a range. Quick to ask again. */
+export function dataByApp(
+  store: RecordStore,
+  at: Millis,
+  range: { start: Millis; end: Millis } | null,
+): ReadonlyMap<string, number> {
+  const { activity, now } = store;
+  const end = range ? Math.min(at, range.end) : at;
+  const [from, to] = bucketSpan(activity, range?.start ?? null, end, now);
+  const key = `${from} ${to}`;
+  const known = byApp.get(activity);
+  if (known?.key === key) return known.data;
+  const data = new Map<string, number>();
+  for (const bucket of activity.slice(from, to)) {
+    for (const { key: id, bytesIn, bytesOut } of bucket.apps) {
+      data.set(id, (data.get(id) ?? 0) + bytesIn + bytesOut);
+    }
+  }
+  byApp.set(activity, { key, data });
+  return data;
+}
+
+const byApp = new WeakMap<
+  readonly ActivityBucket[],
+  { key: string; data: ReadonlyMap<string, number> }
+>();
 
 /**
  * What one bucket carried. An app that is missing from a list that was cut off

@@ -1,73 +1,67 @@
-<!-- @component One question and the chart that answers it. -->
+<!-- @component A heading, what it means, and what belongs to it. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Info from "./Info.svelte";
 
   interface Props {
     title: string;
-    about?: string;
-    /** Controls next to the title. */
-    tools?: Snippet;
-    /** Sets it apart from its neighbours in the wide view. */
-    look?: "plain" | "sunken";
+    about: string;
+    /** How many there are, next to the title. */
+    count?: number;
     children: Snippet;
   }
 
-  let { title, about, tools, look = "plain", children }: Props = $props();
+  let { title, about, count = 0, children }: Props = $props();
 
   const id = $props.id();
 </script>
 
-<section class={look} aria-labelledby={id}>
+<section aria-labelledby={id}>
   <header>
-    <h3 {id}>{title}</h3>
-    {#if about}<Info subject={title} text={about} />{/if}
-    {#if tools}<div class="tools">{@render tools()}</div>{/if}
+    <h3 {id}>
+      {title}
+      {#if count > 0}<span>{count}</span>{/if}
+    </h3>
+    <Info subject={title} text={about} />
   </header>
   {@render children()}
 </section>
 
 <style>
   section {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
     min-width: 0;
-    flex: 1;
-    height: 100%;
   }
 
   header {
     position: relative;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
+    padding-bottom: 6px;
   }
 
   h3 {
-    font-size: 17px;
-    font-weight: 650;
-    line-height: 1.2;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  span {
+    padding-left: 3px;
+    color: var(--text-soft);
+    font-weight: 400;
   }
 
   @container insights (min-width: 700px) {
     section {
-      gap: 18px;
-      padding: 20px 24px;
-    }
-
-    .sunken {
+      height: 100%;
+      padding: 16px 18px 12px;
       border-radius: var(--radius-l);
       background: var(--panel-sunken);
     }
 
     h3 {
-      font-size: 21px;
-    }
-
-    .tools {
-      margin-left: auto;
+      font-size: 15px;
     }
   }
 </style>

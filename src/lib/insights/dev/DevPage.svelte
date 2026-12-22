@@ -99,6 +99,7 @@
       names: fakeNames(store.apps, scene.concealed),
       color: (appId) => colors.of(appId),
       picture: () => ({ kind: "letter", text: "A", color: null }),
+      companyPicture: () => ({ kind: "letter", text: "C", color: null }),
       wide: scene.wide ?? false,
       reducedMotion,
       onApp: () => {},

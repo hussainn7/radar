@@ -48,21 +48,3 @@ export function runs<Item>(
   }
   return result;
 }
-
-/** One segment of a ring, from `from` to `to` (0 to 1, clockwise from the top). */
-export function ringSegment(
-  center: number,
-  radius: number,
-  from: number,
-  to: number,
-): string {
-  const at = (turn: number) => {
-    const angle = turn * 2 * Math.PI;
-    const x = center + radius * Math.sin(angle);
-    const y = center - radius * Math.cos(angle);
-    return `${x.toFixed(2)} ${y.toFixed(2)}`;
-  };
-  // In two halves, because an arc cannot end where it began.
-  const arc = (end: number) => `A${radius} ${radius} 0 0 1 ${at(end)}`;
-  return `M${at(from)}${arc((from + to) / 2)}${arc(to)}`;
-}
