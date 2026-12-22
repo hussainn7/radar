@@ -4,6 +4,8 @@ Radar is a read-only, local network monitor for macOS: a live 3D globe of the
 connections this Mac exposes, plus **Hands Off**, a 60-second recording followed
 by a replay.
 
+Read `docs/DESIGN.md` for how it should look and speak.
+
 ## Definitions (use these words, with these meanings)
 
 - **Endpoint**: a distinct remote *address*. Two ports on one address are one
@@ -30,11 +32,12 @@ by a replay.
 
 | Area | Files |
 | --- | --- |
-| Lead | manifests, lockfiles, `crates/radar-protocol`, `crates/radar-fixture`, `src-tauri`, `src/lib/contract.ts`, `src/lib/ipc`, `src/main.ts`, `docs/WORKING_AGREEMENT.md` |
+| Lead | manifests, lockfiles, `crates/radar-protocol`, `crates/radar-fixture`, `src-tauri`, `src/lib/contract.ts`, `src/lib/ipc`, `src/lib/palette.ts`, `src/theme.css`, `docs/DESIGN.md`, `src/main.ts`, `docs/WORKING_AGREEMENT.md` |
 | Collector | `crates/radar-collector`, `docs/COLLECTOR.md` |
 | Data and replay | `crates/radar-core`, `src/lib/state`, `tools/geodb`, `assets/geo`, `docs/DATA.md` |
 | Globe | `src/lib/globe`, `src/assets/earth`, `docs/GLOBE.md` |
 | Interaction | `src/App.svelte`, `src/lib/ui`, `src/app.css` |
+| Insights | `src/lib/insights` |
 | Verification | `tests`, `crates/radar-verify`, `.github`, `packaging`, `scripts`, `docs/VERIFICATION.md`, `docs/PRIVACY.md` |
 
 Edit only what you own. Ask the lead in your report for anything else.

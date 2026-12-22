@@ -1,0 +1,21 @@
+[package]
+name = "radar-session"
+description = "Runs a collector and an engine on one thread and feeds the interface with back-pressure"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+radar-core.workspace = true
+radar-protocol.workspace = true
+
+[dev-dependencies]
+radar-fixture.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

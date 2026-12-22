@@ -1,24 +1,35 @@
 use radar_protocol::{
-    AddressScope, App, Attribution, CapabilityReport, ConnectionId, ConnectionRecord,
-    CounterUpdate, Counters, Delta, Direction, Ending, Gap, GapReason, GeoLookup, HandsOff, Millis,
-    Mode, Observation, PROTOCOL_VERSION, Phase, Place, RawSnapshot, Recap, RecapApp, SampleTime,
-    Snapshot, SocketState, Status, Transport,
+    ActivityBucket, AddressScope, App, Attribution, CapabilityReport, ConnectionId,
+    ConnectionRecord, CounterUpdate, Delta, Direction, Ending, Gap, GeoLookup, HandsOff,
+    HistoryStatus, Millis, Mode, Observation, ObservationSource, PROTOCOL_VERSION, Phase, Place,
+    RawSnapshot, Snapshot, SocketState, Status,
 };
-use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use crate::address::classify;
+use crate::activity::{Activity, Meter};
+use crate::address::{classify, routed};
 use crate::apps::app_for;
+use crate::direction::Listeners;
+use crate::hands_off::{Interval, Run, last_seen};
+use crate::history::SavedHistory;
+use crate::records::Records;
+use crate::sockets::{Open, Sample, Sighting, Sockets, Tuple};
+use crate::timeline::{Step, Timeline};
+
+/// Counter changes sent per delta. Those waiting longest go first, so with
+/// 10,000 busy sockets each is up to date every ten samples.
+pub const MAX_COUNTER_UPDATES: usize = 1_000;
 
 #[derive(Debug, Clone)]
 pub struct EngineConfig {
     pub mode: Mode,
     /// Expected time between samples. Longer silences become gaps.
     pub sample_interval_ms: u64,
-    /// Rolling window kept in memory.
+    /// Rolling window kept in memory. A restored history is cut to it too.
     pub history_ms: u64,
-    /// Hard limit on connection records, whatever the window.
+    /// Hard limit on connection records, open ones included, whatever the
+    /// window.
     pub max_records: usize,
 }
 
@@ -33,63 +44,81 @@ impl EngineConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct ConnectionKey {
-    process: Option<(u32, Option<Millis>)>,
-    transport: Transport,
-    local: (Option<IpAddr>, Option<u16>),
-    remote: (Option<IpAddr>, Option<u16>),
-}
-
-struct HandsOffRun {
-    started_at: Millis,
-    ends_at: Millis,
-    /// App and endpoint pairs observed before the run.
-    known: HashSet<(String, String)>,
-}
-
+/// Turns samples into a bounded history. Knows no clock: time only moves with
+/// the samples.
 pub struct Engine {
     config: EngineConfig,
     geo: Arc<dyn GeoLookup>,
     capabilities: Option<CapabilityReport>,
     phase: Phase,
     seq: u64,
-    next_id: ConnectionId,
-    anchor: Option<SampleTime>,
-    last: Option<(u64, SampleTime)>,
-    now: Millis,
-    dropped: u64,
+    samples: u64,
+    /// Number of the first sample since the last gap.
+    unbroken_since: u64,
+    timeline: Timeline,
+    activity: Activity,
+    sockets: Sockets,
+    records: Records,
+    /// Sockets in the newest sample that reported no remote address.
     without_remote: u32,
-    records: BTreeMap<ConnectionId, ConnectionRecord>,
-    open: HashMap<ConnectionKey, ConnectionId>,
-    apps: BTreeMap<String, App>,
-    places: BTreeMap<String, Place>,
-    gaps: Vec<Gap>,
-    run: Option<HandsOffRun>,
+    /// Open sockets for which there was no room.
+    untracked: Untracked,
     hands_off: HandsOff,
+    run: Option<Run>,
+    /// Duration of a run that begins with the next sample.
+    requested_run: Option<u64>,
+    /// Interval of the running or displayed Hands Off. Its records stay.
+    kept: Option<Interval>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Untracked {
+    all: u32,
+    /// Without loopback, as in the other counts of the status.
+    remote: u32,
+}
+
+/// A socket that is not tracked yet.
+struct Arrival<'a> {
+    tuple: Tuple,
+    o: &'a Observation,
+    /// It may be one that was tracked for another process until this sample.
+    may_continue: bool,
+}
+
+/// What a delta will say apart from the state it always carries.
+#[derive(Default)]
+struct Changes {
+    apps: Vec<App>,
+    places: Vec<Place>,
+    connections: Vec<ConnectionRecord>,
+    counters: Vec<CounterUpdate>,
+    evicted: Vec<ConnectionId>,
+    gaps: Vec<Gap>,
+    activity: Vec<ActivityBucket>,
+    hands_off: Option<HandsOff>,
 }
 
 impl Engine {
     pub fn new(config: EngineConfig, geo: Arc<dyn GeoLookup>) -> Self {
         Self {
+            timeline: Timeline::new(config.sample_interval_ms, config.history_ms),
+            records: Records::new(config.max_records),
             config,
             geo,
             capabilities: None,
             phase: Phase::Starting,
             seq: 0,
-            next_id: 1,
-            anchor: None,
-            last: None,
-            now: 0,
-            dropped: 0,
+            samples: 0,
+            unbroken_since: 1,
+            activity: Activity::default(),
+            sockets: Sockets::default(),
             without_remote: 0,
-            records: BTreeMap::new(),
-            open: HashMap::new(),
-            apps: BTreeMap::new(),
-            places: BTreeMap::new(),
-            gaps: Vec::new(),
-            run: None,
+            untracked: Untracked::default(),
             hands_off: HandsOff::Idle,
+            run: None,
+            requested_run: None,
+            kept: None,
         }
     }
 
@@ -99,408 +128,575 @@ impl Engine {
 
     pub fn set_phase(&mut self, phase: Phase) -> Delta {
         self.phase = phase;
-        self.delta()
+        self.publish(Changes::default())
+    }
+
+    /// How far back the history reaches from the next sample on. The record
+    /// limit still applies.
+    pub fn set_history_window(&mut self, ms: u64) {
+        self.config.history_ms = ms;
+        self.timeline.set_window(ms);
+    }
+
+    /// Replaces the location database and places the whole history again.
+    /// Activity counted so far keeps its countries. The caller sends a snapshot
+    /// afterwards.
+    pub fn set_geo(&mut self, geo: Arc<dyn GeoLookup>) {
+        self.geo = geo;
+        let geo = &*self.geo;
+        self.records.replace_places(|record| {
+            let ip = record.remote_ip.as_deref()?.parse().ok()?;
+            locate(geo, record.scope, ip)
+        });
+        for open in self.sockets.iter_mut() {
+            if let (Some(meter), Some(record)) = (&mut open.meter, self.records.get(open.id)) {
+                meter.set_country(self.records.country(record));
+            }
+        }
     }
 
     /// Engine time: wall clock at the first sample plus monotonic time since,
     /// so later clock adjustments cannot reorder history.
     pub fn now(&self) -> Millis {
-        self.now
+        self.timeline.now()
+    }
+
+    /// Open sockets the record limit left no room for in the newest sample.
+    pub fn untracked_connections(&self) -> u32 {
+        self.untracked.all
+    }
+
+    /// Every connection in the history, oldest first.
+    pub fn records(&self) -> impl Iterator<Item = &ConnectionRecord> {
+        self.records.all()
+    }
+
+    pub fn app(&self, id: &str) -> Option<&App> {
+        self.records.app(id)
+    }
+
+    /// The next sample opens a `NotCollecting` gap, whatever time has passed.
+    pub fn note_not_collecting(&mut self) {
+        self.timeline.note_not_collecting();
+    }
+
+    /// Forgets everything that ended, all gaps, the activity and Hands Off. Open
+    /// connections stay. The caller sends a snapshot afterwards.
+    pub fn clear_history(&mut self) {
+        self.stop_hands_off();
+        self.records.clear_ended();
+        self.activity.clear();
+        self.timeline.clear();
+    }
+
+    /// Brings in the history of an earlier session. Only possible before the
+    /// first sample; returns whether it was. That sample then opens a
+    /// `NotCollecting` gap. Activity is not part of it. The caller sends a snapshot afterwards.
+    pub fn restore(&mut self, saved: SavedHistory) -> bool {
+        if self.timeline.has_samples() || self.timeline.now() > 0 {
+            return false;
+        }
+        let mut start = saved.start;
+        let excess = (saved.connections.len()).saturating_sub(self.config.max_records);
+        for (n, (record, app)) in saved.connections.into_iter().enumerate() {
+            if n < excess {
+                start = start.max(record.ended.map_or(saved.end, |e| e.missing_at));
+                continue;
+            }
+            let ip = record.remote_ip.as_deref().and_then(|ip| ip.parse().ok());
+            let place = ip.and_then(|ip| locate(&*self.geo, record.scope, ip));
+            self.records.insert_restored(record, app, place);
+        }
+        self.timeline.restore(start, saved.end, saved.gaps);
+        true
     }
 
     pub fn ingest(&mut self, sample: &RawSnapshot) -> Delta {
-        let anchor = *self.anchor.get_or_insert(sample.time);
-        let now = anchor.wall_ms + (sample.time.continuous_ms - anchor.continuous_ms);
-        let first = self.last.is_none();
-        let gap = self.note_gap(sample, now);
-        let fresh_start = first || gap.is_some();
-        self.now = now;
-        self.last = Some((sample.seq, sample.time));
+        let mut changes = Changes::default();
+        if !self.timeline.has_samples() {
+            self.trim_restored(sample.time.wall_ms, &mut changes);
+        }
+        let is_first = !self.timeline.has_samples();
+        let stopped_at = self.timeline.now();
+        let Step::Forward { gap } = self.timeline.advance(sample) else {
+            return self.publish(changes);
+        };
+        changes.gaps.extend(gap);
         self.phase = Phase::Collecting;
-
-        let mut delta = self.delta();
-        delta.gaps.extend(gap);
-
-        let listening: HashSet<(Option<u32>, u16)> = sample
-            .observations
-            .iter()
-            .filter(|o| o.state == Some(SocketState::Listen))
-            .filter_map(|o| Some((o.process.as_ref().map(|p| p.pid), o.local.port?)))
+        self.samples += 1;
+        if gap.is_some() {
+            self.unbroken_since = self.samples;
+        }
+        let at = Sample {
+            number: self.samples,
+            time: self.timeline.now(),
+            unbroken_since: self.unbroken_since,
+        };
+        changes
+            .connections
+            .extend(self.records.finish_restored(Ending {
+                last_seen: stopped_at,
+                missing_at: at.time,
+            }));
+        let observations: Vec<&Observation> = (sample.observations.iter())
+            .filter(|o| self.accepts(o))
             .collect();
-
-        let mut seen = HashSet::new();
-        self.without_remote = 0;
-        for observation in &sample.observations {
-            if observation.state == Some(SocketState::Listen) {
-                continue;
-            }
-            if observation.remote.ip.is_none() {
-                self.without_remote += 1;
-                continue;
-            }
-            let key = key_of(observation);
-            if !seen.insert(key.clone()) {
-                continue;
-            }
-            match self.open.get(&key) {
-                Some(&id) => self.update(id, observation, &mut delta),
-                None => {
-                    let id = self.insert(observation, fresh_start, &listening, &mut delta);
-                    self.open.insert(key, id);
-                }
-            }
-        }
-        if sample.complete {
-            self.end_missing(&seen, now, &mut delta);
-        }
-        self.evict(&mut delta);
-        self.advance_hands_off(&mut delta);
-        delta.status = self.status();
-        delta.history_start = self.history_start();
-        delta
+        let listeners = Listeners::of(&observations);
+        let arrivals = self.follow(&observations, &listeners, at, &mut changes);
+        self.end_missing(sample.complete, at, &mut changes);
+        self.admit(arrivals, &listeners, at, &mut changes);
+        self.timeline.applied(sample.complete);
+        let previous = (!is_first && gap.is_none()).then_some(stopped_at);
+        self.measure(previous, &mut changes);
+        self.send_counters(at, &mut changes);
+        self.evict(&mut changes);
+        self.advance_hands_off(&mut changes);
+        self.publish(changes)
     }
 
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             version: PROTOCOL_VERSION,
             seq: self.seq,
-            now: self.now,
-            history_start: self.history_start(),
+            now: self.timeline.now(),
+            history_start: self.timeline.history_start(),
             status: self.status(),
-            apps: self.apps.values().cloned().collect(),
-            places: self.places.values().cloned().collect(),
-            connections: self.records.values().cloned().collect(),
-            gaps: self.gaps.clone(),
+            apps: self.records.apps(),
+            places: self.records.places(),
+            connections: self.records.all().cloned().collect(),
+            gaps: self.timeline.gaps().copied().collect(),
+            activity: self.activity.buckets(),
             hands_off: self.hands_off.clone(),
         }
     }
 
+    /// Records from the newest sample until exactly `duration_ms` later. If no
+    /// samples are arriving, the run begins with the next one, because nothing
+    /// is known about the time before it.
     pub fn start_hands_off(&mut self, duration_ms: u64) -> Delta {
-        let known = self
-            .records
-            .values()
-            .map(|r| (r.app_id.clone(), r.endpoint_id.clone()))
-            .collect();
-        self.run = Some(HandsOffRun {
-            started_at: self.now,
-            ends_at: self.now + duration_ms,
-            known,
-        });
-        self.hands_off = HandsOff::Running {
-            started_at: self.now,
-            ends_at: self.now + duration_ms,
-        };
-        let mut delta = self.delta();
-        delta.hands_off = Some(self.hands_off.clone());
-        delta
+        self.stop_hands_off();
+        self.requested_run = Some(duration_ms);
+        if self.phase == Phase::Collecting && self.timeline.has_samples() {
+            self.begin_requested_run();
+        }
+        let hands_off = Some(self.hands_off.clone());
+        self.publish(Changes {
+            hands_off,
+            ..Changes::default()
+        })
     }
 
     /// Cancels a run or dismisses a recap.
     pub fn reset_hands_off(&mut self) -> Delta {
-        self.run = None;
-        self.hands_off = HandsOff::Idle;
-        let mut delta = self.delta();
-        delta.hands_off = Some(HandsOff::Idle);
-        delta
+        self.stop_hands_off();
+        self.publish(Changes {
+            hands_off: Some(HandsOff::Idle),
+            ..Changes::default()
+        })
     }
 
-    fn delta(&mut self) -> Delta {
+    /// Demo and real observations never meet, whatever the caller does.
+    fn accepts(&self, o: &Observation) -> bool {
+        (self.config.mode == Mode::Demo) == (o.source == ObservationSource::Synthetic)
+    }
+
+    /// Follows the sockets that are already tracked. Returns the others.
+    fn follow<'a>(
+        &mut self,
+        observations: &[&'a Observation],
+        listeners: &Listeners,
+        at: Sample,
+        changes: &mut Changes,
+    ) -> Vec<Arrival<'a>> {
+        let mut arrivals = Vec::new();
+        self.without_remote = 0;
+        // Observations with an owner choose first, then those without one, and
+        // a closed socket only counts if nothing shows it open.
+        let closed = |o: &Observation| o.state == Some(SocketState::Closed);
+        let passes: [&dyn Fn(&Observation) -> bool; 3] = [
+            &|o| !closed(o) && o.process.is_some(),
+            &|o| !closed(o) && o.process.is_none(),
+            &closed,
+        ];
+        for pass in passes {
+            for &o in observations.iter().filter(|o| pass(o)) {
+                if o.state == Some(SocketState::Listen) {
+                    continue;
+                }
+                let Some(tuple) = Tuple::of(o) else {
+                    self.without_remote += u32::from(!closed(o));
+                    continue;
+                };
+                if closed(o) {
+                    self.sockets.close(&tuple, o, at);
+                    continue;
+                }
+                match self.sockets.see(&tuple, o, at) {
+                    Sighting::New => arrivals.push(Arrival {
+                        may_continue: self.sockets.may_continue(&tuple),
+                        tuple,
+                        o,
+                    }),
+                    Sighting::Repeated => {}
+                    Sighting::Known(open, change) => {
+                        let mut changed = change.state;
+                        if change.owner {
+                            let app = attribute(&mut self.records, open.id, o);
+                            changes.apps.extend(app);
+                            changed = true;
+                            if let Some(record) = self.records.get(open.id) {
+                                if let Some(run) = &mut self.run {
+                                    run.reassigned(record);
+                                }
+                                if let Some(meter) = &mut open.meter {
+                                    meter.set_app(&record.app_id);
+                                }
+                            }
+                        }
+                        if open.direction == Direction::Unknown
+                            && let Some(direction) = listeners.incoming(o)
+                        {
+                            open.direction = direction;
+                            changed = true;
+                        }
+                        if changed {
+                            changes
+                                .connections
+                                .extend(update(&mut self.records, open, at));
+                        }
+                    }
+                }
+            }
+        }
+        arrivals
+    }
+
+    fn end_missing(&mut self, complete: bool, at: Sample, changes: &mut Changes) {
+        for open in self.sockets.take_ended(complete, at) {
+            let pinned = |record: &ConnectionRecord| {
+                self.kept
+                    .is_some_and(|kept| kept.touches(record.first_seen, open.last_seen))
+            };
+            if let Some(counters) = open.counters {
+                self.records.set_counters(open.id, counters);
+            }
+            let ending = Ending {
+                last_seen: open.last_seen,
+                missing_at: at.time,
+            };
+            changes
+                .connections
+                .extend(self.records.end(open.id, ending, pinned).cloned());
+        }
+    }
+
+    fn admit(
+        &mut self,
+        arrivals: Vec<Arrival<'_>>,
+        listeners: &Listeners,
+        at: Sample,
+        changes: &mut Changes,
+    ) {
+        // Where some sockets were not tracked, a new one may be one of them.
+        let preexisting = self.timeline.is_fresh() || self.untracked.all > 0;
+        self.untracked = Untracked::default();
+        for arrival in arrivals {
+            let Arrival { tuple, o, .. } = arrival;
+            // An earlier arrival may have been the same socket.
+            if !matches!(self.sockets.see(&tuple, o, at), Sighting::New) {
+                continue;
+            }
+            if !self.make_room(changes) {
+                self.untracked.all += 1;
+                self.untracked.remote += u32::from(self.scope(o) != AddressScope::Loopback);
+                continue;
+            }
+            let app = app_for(o.process.as_ref());
+            let direction = listeners.direction(o, &app.id);
+            let scope = self.scope(o);
+            let place = (o.remote.ip).and_then(|ip| locate(&*self.geo, scope, ip));
+            let record = new_record(o, scope, direction, preexisting, at.time);
+            let (id, app, place) = self.records.insert(record, app, place);
+            changes.apps.extend(app);
+            changes.places.extend(place);
+            let Some(record) = self.records.get(id) else {
+                continue;
+            };
+            let meter = (scope != AddressScope::Loopback).then(|| {
+                let country = self.records.country(record);
+                Meter::new(&record.app_id, country, &record.endpoint_id, !preexisting)
+            });
+            let may_continue = arrival.may_continue || self.sockets.may_continue(&tuple);
+            let starts_at_zero = !preexisting && !may_continue;
+            if let Some(counters) =
+                (self.sockets).insert(tuple, o, record, meter, starts_at_zero, at)
+            {
+                self.records.set_counters(id, counters);
+            }
+            changes.connections.extend(self.records.get(id).cloned());
+        }
+    }
+
+    fn scope(&self, o: &Observation) -> AddressScope {
+        // Demo traffic uses documentation ranges as stand-ins for public ones.
+        match o.remote.ip.map_or(AddressScope::Unknown, classify) {
+            AddressScope::Reserved if self.config.mode == Mode::Demo => AddressScope::Public,
+            scope => scope,
+        }
+    }
+
+    /// Evicts until one more record fits. Returns `false` if all are open.
+    fn make_room(&mut self, changes: &mut Changes) -> bool {
+        while !self.records.has_room() {
+            let Some(record) = self.records.evict_oldest() else {
+                return false;
+            };
+            if let Some(ending) = record.ended {
+                self.timeline.forget_before(ending.missing_at);
+            }
+            self.forget(&record, changes);
+        }
+        true
+    }
+
+    fn forget(&mut self, record: &ConnectionRecord, changes: &mut Changes) {
+        let last_seen = last_seen(record, self.timeline.now());
+        if let Some(run) = &mut self.run
+            && run.interval().touches(record.first_seen, last_seen)
+        {
+            run.lost(record.id);
+        }
+        changes.evicted.push(record.id);
+    }
+
+    /// Adds the open sockets to the activity and to a running Hands Off.
+    /// `previous` is the time of the sample before if nothing is missing since.
+    fn measure(&mut self, previous: Option<Millis>, changes: &mut Changes) {
+        let now = self.timeline.now();
+        let mut run = self.run.as_mut().filter(|run| now <= run.ends_at);
+        if let Some(run) = &mut run {
+            run.truncated |= self.untracked.remote > 0;
+        }
+        self.activity.begin(previous, now);
+        for open in self.sockets.iter_mut() {
+            let Some(meter) = &mut open.meter else {
+                continue;
+            };
+            if let Some(run) = &mut run {
+                run.transferred(open.id, meter.growth);
+            }
+            self.activity.add(meter, &|| {
+                let Some(record) = self.records.get(open.id) else {
+                    return Default::default();
+                };
+                let country = self.records.country(record).map(Into::into);
+                (record.app_id.clone(), country)
+            });
+        }
+        changes.activity = self.activity.finish(self.untracked.remote);
+    }
+
+    fn send_counters(&mut self, at: Sample, changes: &mut Changes) {
+        let mut waiting: Vec<&mut Open> =
+            self.sockets.iter_mut().filter(|open| open.unsent).collect();
+        if waiting.len() > MAX_COUNTER_UPDATES {
+            waiting.select_nth_unstable_by_key(MAX_COUNTER_UPDATES, |open| (open.sent_in, open.id));
+            waiting.truncate(MAX_COUNTER_UPDATES);
+        }
+        waiting.sort_unstable_by_key(|open| open.id);
+        for open in waiting {
+            open.unsent = false;
+            open.sent_in = at.number;
+            if let Some(counters) = open.counters {
+                self.records.set_counters(open.id, counters);
+                changes.counters.push(CounterUpdate {
+                    id: open.id,
+                    counters,
+                });
+            }
+        }
+    }
+
+    fn evict(&mut self, changes: &mut Changes) {
+        let start = self.timeline.history_start();
+        while let Some(record) = self.records.evict_before(start) {
+            self.forget(&record, changes);
+        }
+        self.prune_gaps();
+    }
+
+    /// Drops gaps outside the history. The replay of a displayed run still
+    /// needs its own.
+    fn prune_gaps(&mut self) {
+        let start = self.timeline.history_start();
+        let kept = self.kept.map_or(start, |kept| kept.start.min(start));
+        self.timeline.prune_gaps(kept);
+    }
+
+    fn advance_hands_off(&mut self, changes: &mut Changes) {
+        let now = self.timeline.now();
+        if let Some(run) = self.run.take_if(|run| now >= run.ends_at) {
+            self.hands_off = HandsOff::Complete {
+                recap: run.recap(&self.records, &self.timeline),
+            };
+            changes.hands_off = Some(self.hands_off.clone());
+        }
+        if self.requested_run.is_some() {
+            self.begin_requested_run();
+            changes.hands_off = Some(self.hands_off.clone());
+        }
+    }
+
+    fn begin_requested_run(&mut self) {
+        let Some(duration_ms) = self.requested_run.take() else {
+            return;
+        };
+        let mut run = Run::begin(
+            self.timeline.now(),
+            duration_ms,
+            &self.records,
+            &self.timeline,
+        );
+        run.truncated = self.untracked.remote > 0;
+        self.kept = Some(run.interval());
+        self.hands_off = HandsOff::Running {
+            started_at: run.started_at,
+            ends_at: run.ends_at,
+        };
+        self.run = Some(run);
+    }
+
+    fn stop_hands_off(&mut self) {
+        self.run = None;
+        self.requested_run = None;
+        self.kept = None;
+        self.records.unpin_all();
+        self.prune_gaps();
+        self.hands_off = HandsOff::Idle;
+    }
+
+    /// If the clock was set back since the history was saved, part of it lies
+    /// in the future. That part goes, or time would run backwards.
+    fn trim_restored(&mut self, wall_ms: Millis, changes: &mut Changes) {
+        if self.timeline.now() <= wall_ms {
+            return;
+        }
+        changes
+            .evicted
+            .extend(self.records.drop_restored_after(wall_ms));
+        self.timeline
+            .rewind(self.records.newest_ending().unwrap_or(0));
+    }
+
+    fn publish(&mut self, changes: Changes) -> Delta {
         self.seq += 1;
         Delta {
             seq: self.seq,
-            now: self.now,
-            history_start: self.history_start(),
+            now: self.timeline.now(),
+            history_start: self.timeline.history_start(),
             status: self.status(),
-            apps: Vec::new(),
-            places: Vec::new(),
-            connections: Vec::new(),
-            counters: Vec::new(),
-            evicted: Vec::new(),
-            gaps: Vec::new(),
-            hands_off: None,
-        }
-    }
-
-    fn history_start(&self) -> Millis {
-        let first = self.anchor.map_or(self.now, |a| a.wall_ms);
-        first.max(self.now.saturating_sub(self.config.history_ms))
-    }
-
-    fn note_gap(&mut self, sample: &RawSnapshot, now: Millis) -> Option<Gap> {
-        let (seq, time) = self.last?;
-        self.dropped += sample.seq.saturating_sub(seq + 1);
-        let elapsed = sample.time.continuous_ms.saturating_sub(time.continuous_ms);
-        let awake = sample.time.awake_ms.saturating_sub(time.awake_ms);
-        let limit = self.config.sample_interval_ms * 5 / 2;
-        if elapsed <= limit {
-            return None;
-        }
-        let gap = Gap {
-            start: self.now,
-            end: now,
-            reason: if elapsed - awake.min(elapsed) > limit / 2 {
-                GapReason::Sleep
-            } else {
-                GapReason::Stalled
-            },
-        };
-        self.gaps.push(gap);
-        Some(gap)
-    }
-
-    fn insert(
-        &mut self,
-        observation: &Observation,
-        preexisting: bool,
-        listening: &HashSet<(Option<u32>, u16)>,
-        delta: &mut Delta,
-    ) -> ConnectionId {
-        let app = app_for(observation.process.as_ref());
-        let app_id = app.id.clone();
-        if !self.apps.contains_key(&app_id) {
-            self.apps.insert(app_id.clone(), app.clone());
-            delta.apps.push(app);
-        }
-        let ip = observation.remote.ip;
-        // Demo traffic uses documentation ranges as stand-ins for public ones.
-        let scope = match ip.map_or(AddressScope::Unknown, classify) {
-            AddressScope::Reserved if self.config.mode == Mode::Demo => AddressScope::Public,
-            scope => scope,
-        };
-        let place = ip
-            .filter(|_| scope == AddressScope::Public)
-            .and_then(|ip| self.geo.lookup(ip));
-        let place_id = place.as_ref().map(|p| p.id.clone());
-        if let Some(place) = place
-            && !self.places.contains_key(&place.id)
-        {
-            self.places.insert(place.id.clone(), place.clone());
-            delta.places.push(place);
-        }
-        let pid = observation.process.as_ref().map(|p| p.pid);
-        let id = self.next_id;
-        self.next_id += 1;
-        let record = ConnectionRecord {
-            id,
-            app_id,
-            pid,
-            process_name: observation.process.as_ref().map(|p| p.name.clone()),
-            attribution: match &observation.process {
-                None => Attribution::Missing,
-                Some(p) if p.start_time_ms.is_some() => Attribution::Verified,
-                Some(_) => Attribution::PidOnly,
-            },
-            transport: observation.transport,
-            direction: match observation.local.port {
-                Some(port) if listening.contains(&(pid, port)) => Direction::Incoming,
-                _ if observation.transport == Transport::Tcp => Direction::Outgoing,
-                _ => Direction::Unknown,
-            },
-            state: observation.state,
-            endpoint_id: ip.map_or_else(|| "unknown".into(), |ip| ip.to_string()),
-            remote_ip: ip.map(|ip| ip.to_string()),
-            remote_port: observation.remote.port,
-            local_port: observation.local.port,
-            interface: observation.interface.clone(),
-            scope,
-            place_id,
-            first_seen: self.now,
-            preexisting,
-            ended: None,
-            counters: observation.counters.map(|c| Counters {
-                bytes_in: c.bytes_in,
-                bytes_out: c.bytes_out,
-                reliable: true,
-            }),
-            source: observation.source,
-        };
-        delta.connections.push(record.clone());
-        self.records.insert(id, record);
-        id
-    }
-
-    fn update(&mut self, id: ConnectionId, observation: &Observation, delta: &mut Delta) {
-        let Some(record) = self.records.get_mut(&id) else {
-            return;
-        };
-        if let Some(raw) = observation.counters {
-            let before = record.counters;
-            let went_back =
-                before.is_some_and(|b| raw.bytes_in < b.bytes_in || raw.bytes_out < b.bytes_out);
-            let counters = Counters {
-                bytes_in: raw.bytes_in,
-                bytes_out: raw.bytes_out,
-                reliable: before.is_none_or(|b| b.reliable) && !went_back,
-            };
-            if before != Some(counters) {
-                record.counters = Some(counters);
-                delta.counters.push(CounterUpdate { id, counters });
-            }
-        }
-        if record.state != observation.state {
-            record.state = observation.state;
-            delta.connections.push(record.clone());
-        }
-    }
-
-    fn end_missing(&mut self, seen: &HashSet<ConnectionKey>, now: Millis, delta: &mut Delta) {
-        let last_seen = delta
-            .gaps
-            .last()
-            .map_or(now.saturating_sub(self.config.sample_interval_ms), |g| {
-                g.start
-            });
-        let records = &mut self.records;
-        self.open.retain(|key, id| {
-            if seen.contains(key) {
-                return true;
-            }
-            if let Some(record) = records.get_mut(id) {
-                record.ended = Some(Ending {
-                    last_seen: last_seen.max(record.first_seen),
-                    missing_at: now,
-                });
-                delta.connections.push(record.clone());
-            }
-            false
-        });
-    }
-
-    fn evict(&mut self, delta: &mut Delta) {
-        let start = self.history_start();
-        let mut excess = self.records.len().saturating_sub(self.config.max_records);
-        self.records.retain(|id, record| {
-            let Some(ended) = record.ended else {
-                return true;
-            };
-            let over = excess > 0;
-            if ended.missing_at >= start && !over {
-                return true;
-            }
-            excess = excess.saturating_sub(1);
-            delta.evicted.push(*id);
-            false
-        });
-        self.gaps.retain(|gap| gap.end >= start);
-    }
-
-    fn advance_hands_off(&mut self, delta: &mut Delta) {
-        let Some(run) = self.run.take_if(|run| self.now >= run.ends_at) else {
-            return;
-        };
-        self.hands_off = HandsOff::Complete {
-            recap: self.recap(&run),
-        };
-        delta.hands_off = Some(self.hands_off.clone());
-    }
-
-    fn recap(&self, run: &HandsOffRun) -> Recap {
-        let (start, end) = (run.started_at, run.ends_at);
-        let mut rows: BTreeMap<&str, [HashSet<&str>; 3]> = BTreeMap::new();
-        let mut new_connections: HashMap<&str, u32> = HashMap::new();
-        for record in self.records.values() {
-            let last = record.ended.map_or(self.now, |e| e.last_seen);
-            if record.first_seen > end || last < start || record.scope == AddressScope::Loopback {
-                continue;
-            }
-            let [all, new, old] = rows.entry(&record.app_id).or_default();
-            all.insert(&record.endpoint_id);
-            if record.first_seen <= start {
-                old.insert(&record.endpoint_id);
-            } else {
-                *new_connections.entry(&record.app_id).or_default() += 1;
-            }
-            let pair = (record.app_id.clone(), record.endpoint_id.clone());
-            if !run.known.contains(&pair) {
-                new.insert(&record.endpoint_id);
-            }
-        }
-        let union = |slot: usize| {
-            rows.values()
-                .flat_map(|sets| sets[slot].iter())
-                .collect::<HashSet<_>>()
-                .len() as u32
-        };
-        let mut apps: Vec<RecapApp> = rows
-            .iter()
-            .map(|(id, [all, new, old])| RecapApp {
-                app_id: (*id).into(),
-                name: self.apps.get(*id).map_or(*id, |a| &a.name).into(),
-                endpoints: all.len() as u32,
-                new_endpoints: new.len() as u32,
-                preexisting_endpoints: old.len() as u32,
-                new_connections: new_connections.get(id).copied().unwrap_or(0),
-            })
-            .collect();
-        apps.sort_by(|a, b| b.endpoints.cmp(&a.endpoints).then(a.name.cmp(&b.name)));
-        let gaps: Vec<Gap> = self
-            .gaps
-            .iter()
-            .filter(|g| g.end > start && g.start < end)
-            .copied()
-            .collect();
-        let missing: u64 = gaps
-            .iter()
-            .map(|g| g.end.min(end) - g.start.max(start))
-            .sum();
-        let new_endpoints = union(1);
-        let contacting = apps.iter().filter(|a| a.new_endpoints > 0).count();
-        Recap {
-            started_at: start,
-            ended_at: end,
-            observed_ms: (end - start).saturating_sub(missing),
-            gaps,
-            endpoints: union(0),
-            new_endpoints,
-            preexisting_endpoints: union(2),
-            highlight: format!(
-                "{contacting} apps contacted {new_endpoints} new endpoints during this minute."
-            ),
-            apps,
+            apps: changes.apps,
+            places: changes.places,
+            connections: changes.connections,
+            counters: changes.counters,
+            evicted: changes.evicted,
+            gaps: changes.gaps,
+            activity: changes.activity,
+            hands_off: changes.hands_off,
         }
     }
 
     fn status(&self) -> Status {
-        let mut apps = HashSet::new();
-        let mut endpoints = HashSet::new();
-        let (mut active, mut attributed) = (0, 0);
-        for id in self.open.values() {
-            let Some(record) = self.records.get(id) else {
-                continue;
-            };
-            if record.scope == AddressScope::Loopback {
-                continue;
-            }
-            active += 1;
-            if record.attribution != Attribution::Missing {
-                attributed += 1;
-            }
-            apps.insert(&record.app_id);
-            endpoints.insert(&record.endpoint_id);
-        }
+        let tally = self.records.tally();
         Status {
             mode: self.config.mode,
             phase: self.phase.clone(),
-            observed_apps: apps.len() as u32,
-            active_endpoints: endpoints.len() as u32,
-            attributed_connections: attributed,
-            active_connections: active,
+            observed_apps: tally.apps(),
+            active_endpoints: tally.endpoints(),
+            attributed_connections: tally.attributed,
+            active_connections: tally.connections + self.untracked.remote,
             sockets_without_remote: self.without_remote,
-            dropped_samples: self.dropped,
+            dropped_samples: self.timeline.dropped(),
             geo: self.geo.status(),
             capabilities: self.capabilities.clone(),
+            history: HistoryStatus::MemoryOnly,
         }
     }
 }
 
-fn key_of(observation: &Observation) -> ConnectionKey {
-    ConnectionKey {
-        process: observation
-            .process
-            .as_ref()
-            .map(|p| (p.pid, p.start_time_ms)),
-        transport: observation.transport,
-        local: (observation.local.ip, observation.local.port),
-        remote: (observation.remote.ip, observation.remote.port),
+fn locate(geo: &dyn GeoLookup, scope: AddressScope, ip: IpAddr) -> Option<Place> {
+    (scope == AddressScope::Public)
+        .then(|| geo.lookup(routed(ip)))
+        .flatten()
+}
+
+fn new_record(
+    o: &Observation,
+    scope: AddressScope,
+    direction: Direction,
+    preexisting: bool,
+    now: Millis,
+) -> ConnectionRecord {
+    let process = o.process.as_ref();
+    let ip = o.remote.ip.map(|ip| ip.to_canonical().to_string());
+    ConnectionRecord {
+        // Set when the record is added.
+        id: 0,
+        app_id: String::new(),
+        place_id: None,
+        pid: process.map(|p| p.pid),
+        process_name: process.map(|p| p.name.clone()),
+        attribution: attribution(o),
+        transport: o.transport,
+        direction,
+        state: o.state,
+        endpoint_id: match (&ip, &o.remote.zone) {
+            (None, _) => "unknown".into(),
+            // The same link-local address exists on every interface.
+            (Some(ip), Some(zone)) if scope == AddressScope::LinkLocal => format!("{ip}%{zone}"),
+            (Some(ip), _) => ip.clone(),
+        },
+        remote_ip: ip,
+        remote_port: o.remote.port,
+        local_port: o.local.port,
+        interface: o.interface.clone(),
+        scope,
+        first_seen: now,
+        preexisting,
+        ended: None,
+        counters: None,
+        source: o.source,
     }
+}
+
+fn attribution(o: &Observation) -> Attribution {
+    match &o.process {
+        None => Attribution::Missing,
+        Some(p) if p.start_time_ms.is_some() => Attribution::Verified,
+        Some(_) => Attribution::PidOnly,
+    }
+}
+
+/// Names the owner again after more became known. Returns its app if it is new.
+fn attribute(records: &mut Records, id: ConnectionId, o: &Observation) -> Option<App> {
+    let app = records.reassign(id, app_for(o.process.as_ref()));
+    records.change(id, |record| {
+        record.pid = o.process.as_ref().map(|p| p.pid);
+        record.process_name = o.process.as_ref().map(|p| p.name.clone());
+        record.attribution = attribution(o);
+    });
+    app
+}
+
+/// Brings a record up to date with its socket and returns it for the delta.
+fn update(records: &mut Records, open: &mut Open, at: Sample) -> Option<ConnectionRecord> {
+    open.unsent = false;
+    open.sent_in = at.number;
+    records
+        .change(open.id, |record| {
+            record.state = open.state;
+            record.direction = open.direction;
+            record.counters = open.counters;
+        })
+        .cloned()
 }

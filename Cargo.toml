@@ -7,6 +7,7 @@ default-members = [
     "crates/radar-core",
     "crates/radar-fixture",
     "crates/radar-collector",
+    "crates/radar-session",
 ]
 
 [workspace.package]
@@ -22,6 +23,7 @@ publish = false
 radar-protocol = { path = "crates/radar-protocol" }
 radar-core = { path = "crates/radar-core" }
 radar-fixture = { path = "crates/radar-fixture" }
+radar-session = { path = "crates/radar-session" }
 radar-collector = { path = "crates/radar-collector" }
 libc = "=0.2.192"
 maxminddb = "=0.34.0"

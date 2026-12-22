@@ -1,6 +1,7 @@
 // Interfaces between the parts of the interface. Owned by the lead: change it
 // only by agreement, because state, globe and UI are built against it.
 
+import type { ActivityBucket } from "./ipc/generated/ActivityBucket";
 import type { AddressScope } from "./ipc/generated/AddressScope";
 import type { App } from "./ipc/generated/App";
 import type { ConnectionRecord } from "./ipc/generated/ConnectionRecord";
@@ -39,6 +40,8 @@ export interface Backend {
   /** Opens a native file dialog. Resolves to `false` if cancelled. */
   importGeoDatabase(): Promise<boolean>;
   removeGeoDatabase(): Promise<void>;
+  /** Icon of an app the engine has reported, as a `data:` URL. */
+  appIcon(appId: string): Promise<string | null>;
 }
 
 // ------------------------------------------------------------------ state
@@ -57,6 +60,8 @@ export interface RecordStore {
   readonly records: ReadonlyMap<number, ConnectionRecord>;
   readonly apps: ReadonlyMap<string, App>;
   readonly places: ReadonlyMap<string, Place>;
+  /** Oldest first, one entry per bucket start. */
+  readonly activity: readonly ActivityBucket[];
 }
 
 export interface ViewFilter {
@@ -171,6 +176,8 @@ export interface GlobeView {
   routes: readonly RouteView[];
   origin: Origin;
   selectedRouteId: string | null;
+  /** Arc colour by app id. `null` colours by direction instead. */
+  colors: ReadonlyMap<string, string> | null;
   /** Dims everything else. */
   isolatedAppId: string | null;
   /**
@@ -228,3 +235,40 @@ export type CreateGlobe = (
 ) => GlobeScene;
 
 export class GlobeUnavailable extends Error {}
+
+// --------------------------------------------------------------- insights
+
+/**
+ * Turns ids into text. In privacy mode nothing it returns identifies anything,
+ * so components must never print a name, address or place any other way.
+ */
+export interface NameBook {
+  readonly concealed: boolean;
+  app(id: string): string;
+  endpoint(id: string): string;
+  place(place: Place): string;
+  /** "Germany", or an alias. */
+  country(code: string): string;
+  /** Flag emoji, or `null` when concealed or unknown. */
+  flag(code: string): string | null;
+}
+
+/** Properties of `src/lib/insights/InsightsPanel.svelte`. */
+export interface InsightsProps {
+  store: RecordStore;
+  /** Same as `store.revision`; makes changes visible to Svelte. */
+  revision: number;
+  /** Insights describe what was observed up to the playhead, never after. */
+  at: Millis;
+  /** Set during a replay: only this interval counts. */
+  range: { start: Millis; end: Millis } | null;
+  /** Everything is about this app if set. */
+  appId: string | null;
+  names: NameBook;
+  color: (appId: string) => string;
+  icon: (appId: string) => string | null;
+  /** `false`: a column of about 320 px. `true`: the full Stats view. */
+  wide: boolean;
+  reducedMotion: boolean;
+  onApp: (appId: string | null) => void;
+}

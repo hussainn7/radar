@@ -31,7 +31,8 @@ pub enum AddressScope {
 pub enum Direction {
     /// This Mac appears to have opened the connection.
     Outgoing,
-    /// The local port was observed listening in the same process.
+    /// The local port was observed listening in the same process, in another
+    /// one of the same app, or in `launchd` on behalf of a service.
     Incoming,
     Unknown,
 }
@@ -53,7 +54,12 @@ pub enum AppKind {
 #[serde(rename_all = "camelCase")]
 pub struct App {
     pub id: String,
+    /// What to show.
     pub name: String,
+    /// The technical name, if `name` is a plainer one, as with "apsd" for "Push
+    /// notifications".
+    #[serde(default)]
+    pub alias: Option<String>,
     pub kind: AppKind,
 }
 
@@ -206,6 +212,61 @@ pub enum GeoStatus {
     },
 }
 
+/// Traffic of one group (an app or a country) within an [`ActivityBucket`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct GroupActivity {
+    /// App id or ISO country code.
+    pub key: String,
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+    pub new_connections: u32,
+    /// Most open at once in any sample of the bucket.
+    pub open_connections: u32,
+    /// Distinct remote endpoints seen in the bucket.
+    pub endpoints: u32,
+}
+
+/// What happened in one short, fixed stretch of time. Loopback is excluded.
+///
+/// Bytes are differences between two samples of the same connection with
+/// reliable counters. A new connection counts from its first byte. What one
+/// that was already open when first seen had carried until then is not
+/// included, so bytes are a lower bound.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityBucket {
+    /// Multiple of `duration_ms`.
+    pub start: Millis,
+    pub duration_ms: u64,
+    /// How much of it was covered by samples. Divide by this for a rate.
+    pub observed_ms: u64,
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+    pub new_connections: u32,
+    pub open_connections: u32,
+    pub endpoints: u32,
+    /// Busiest first, capped. The totals above include what was left out.
+    pub apps: Vec<GroupActivity>,
+    /// Placed endpoints only, busiest first, capped.
+    pub countries: Vec<GroupActivity>,
+}
+
+/// Whether history is being written to disk.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS), ts(export))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum HistoryStatus {
+    #[default]
+    MemoryOnly,
+    Saving,
+    Failed {
+        reason: String,
+    },
+}
+
 /// The status line. Counts describe the newest sample, not the history.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(TS), ts(export))]
@@ -213,7 +274,8 @@ pub enum GeoStatus {
 pub struct Status {
     pub mode: Mode,
     pub phase: Phase,
-    /// Apps with at least one open remote endpoint (loopback excluded).
+    /// Apps with at least one open remote endpoint (loopback excluded). Sockets
+    /// without a known owner are not an app.
     pub observed_apps: u32,
     /// Distinct remote endpoints currently open (loopback excluded).
     pub active_endpoints: u32,
@@ -227,6 +289,9 @@ pub struct Status {
     pub geo: GeoStatus,
     /// `None` until the probe finished.
     pub capabilities: Option<CapabilityReport>,
+    /// The engine only keeps memory; what writes to disk fills this in.
+    #[serde(default)]
+    pub history: HistoryStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,6 +307,11 @@ pub struct RecapApp {
     /// Already open when the interval began.
     pub preexisting_endpoints: u32,
     pub new_connections: u32,
+    /// Observed during the interval, with the limits of [`ActivityBucket`].
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+    /// Distinct countries of the placed endpoints.
+    pub countries: u32,
 }
 
 /// Result of Hands Off. Says what was observed, never why, and never that the
@@ -261,6 +331,13 @@ pub struct Recap {
     pub endpoints: u32,
     pub new_endpoints: u32,
     pub preexisting_endpoints: u32,
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+    /// Distinct across all apps.
+    pub countries: u32,
+    /// Records were left out because of the memory limit, so every count is a
+    /// minimum.
+    pub truncated: bool,
     /// One factual sentence.
     pub highlight: String,
 }
@@ -304,6 +381,8 @@ pub struct Snapshot {
     pub places: Vec<Place>,
     pub connections: Vec<ConnectionRecord>,
     pub gaps: Vec<Gap>,
+    /// Oldest first. Stretches without samples have no bucket.
+    pub activity: Vec<ActivityBucket>,
     pub hands_off: HandsOff,
 }
 
@@ -326,6 +405,9 @@ pub struct Delta {
     pub evicted: Vec<ConnectionId>,
     /// New gaps only.
     pub gaps: Vec<Gap>,
+    /// New or changed, oldest first, replacing any bucket with the same start.
+    /// Only the buckets of the newest 30 minutes are kept.
+    pub activity: Vec<ActivityBucket>,
     /// `None` if unchanged.
     pub hands_off: Option<HandsOff>,
 }
