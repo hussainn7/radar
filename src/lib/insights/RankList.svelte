@@ -19,7 +19,6 @@ An entry that apps belong to shows their marks and opens to name them.
 </script>
 
 <script lang="ts">
-  import { flip } from "svelte/animate";
   import type { NameBook } from "../contract";
   import Mark from "../logos/Mark.svelte";
   import Glyph from "../ui/Glyph.svelte";
@@ -85,7 +84,7 @@ An entry that apps belong to shows their marks and opens to name them.
 <ol>
   {#each rows as entry (entry.id)}
     {const open = $derived(entry.apps !== undefined && entry.id === openId)}
-    <li animate:flip={{ duration: still ? 0 : 260 }}>
+    <li>
       {#if entry.apps?.length === 0}
         <div class="row">{@render content(entry)}</div>
       {:else if entry.apps}
