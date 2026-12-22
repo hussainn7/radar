@@ -61,6 +61,25 @@ it("hides labels of places on the far side and labels no longer wanted", () => {
   expect(shown()).toEqual([]);
 });
 
+it("leaves no name in the page once it faded out", () => {
+  vi.useFakeTimers();
+  layer.setFade(160);
+  layer.begin(view, NO_INSET);
+  layer.add("a", "Nairobi, Kenya", 200, 100, GAP, true, "right");
+  layer.add("b", "Tokyo, Japan", 400, 300, GAP, true, "right");
+  layer.end();
+  layer.begin(view, NO_INSET);
+  layer.end();
+  vi.advanceTimersByTime(100);
+  layer.begin(view, NO_INSET);
+  layer.add("c", "Lima, Peru", 200, 100, GAP, true, "right");
+  layer.end();
+  vi.advanceTimersByTime(60);
+  expect(layer.root.textContent).toBe("Lima, Peru");
+  expect(shown()).toEqual(["Lima, Peru"]);
+  vi.useRealTimers();
+});
+
 it("keeps an element for a place when the order changes", () => {
   layer.begin(view, NO_INSET);
   layer.add("a", "A", 200, 100, GAP, true, "right");

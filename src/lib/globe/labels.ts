@@ -81,6 +81,7 @@ export class LabelLayer {
   private readonly obstacles: Box[] = [];
   private blocked = 0;
   private used = 0;
+  private fade = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.root = document.createElement("div");
@@ -105,6 +106,7 @@ export class LabelLayer {
   }
 
   setFade(ms: number): void {
+    this.fade = ms;
     this.root.style.setProperty("--globe-label-fade", `${ms}ms`);
   }
 
@@ -167,8 +169,12 @@ export class LabelLayer {
     for (let i = this.used; i < this.pool.length; i++) {
       const label = this.pool[i]!;
       this.show(label, false);
+      if (label.key === "") continue;
       label.key = "";
       label.side = null;
+      // A name that is no longer wanted must not stay in the page: it may be
+      // gone because privacy mode is on.
+      setTimeout(() => this.clear(label), this.fade);
     }
   }
 
@@ -236,6 +242,13 @@ export class LabelLayer {
       label.side = null;
     }
     return label;
+  }
+
+  /** Unless something else uses it by now. */
+  private clear(label: Label): void {
+    if (label.key !== "") return;
+    label.text = "";
+    label.element.textContent = "";
   }
 
   private show(label: Label, shown: boolean): void {
