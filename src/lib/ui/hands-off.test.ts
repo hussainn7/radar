@@ -197,6 +197,7 @@ describe("the recap", () => {
     expect(row(/Harbor/)).toBeTruthy();
     expect(screen.queryByRole("treeitem", { name: /Quill/ })).toBeNull();
     expect(globe.arcs).toEqual([`${HARBOR}>ie`]);
+    expect(globe.resetCamera).toHaveBeenCalledOnce();
 
     // 6 s of the minute are half a second of the recap.
     host.advance(700);

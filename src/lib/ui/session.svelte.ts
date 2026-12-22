@@ -615,6 +615,8 @@ export class Session {
   #beginRecap(recap: Recap): void {
     this.stage = "recap";
     this.clearFocus();
+    // Five seconds are too short to wait for the busy side to come around.
+    this.globe?.resetCamera();
     this.#recapFrom = null;
     const range = { start: recap.startedAt, end: recap.endedAt };
     const rate = (range.end - range.start) / RECAP_MS;
