@@ -133,6 +133,8 @@ build, three runs of 200 samples.
 
 - **Smoothness in the packaged app.** `scripts/bench-webview.sh` needs the window
   in front for a few minutes. It ran only with an older drawing of the globe.
+- **The recap in the final packaged app.** The recording ran, but the window was
+  covered. The recap was watched in an earlier build and in a browser.
 - **A soak with the window in view.** During the 30 minutes above the window was
   covered, so it received everything but drew nothing.
 - **Importing a database, and sleep during Hands Off,** were not tried in the
