@@ -143,7 +143,8 @@ build, three runs of 200 samples.
   never sent to Apple, so macOS blocks a downloaded copy at the first start.
 - **Other Macs.** Only one Mac with one version of macOS was used. macOS 13 and
   14, and newer versions than 15, were not tried. Intel is not supported.
-- **GitHub Actions.** The workflows pass `actionlint`, but never ran.
+- **The release workflow.** The checks in `ci.yml` pass on GitHub, including an
+  unsigned build. `release.yml` never ran.
 - **Homebrew installation.** The cask was checked for style, never installed.
 - **VoiceOver by ear.** Names and roles were read through the accessibility
   interface of macOS. Nobody listened to it.
