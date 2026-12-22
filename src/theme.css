@@ -1,0 +1,43 @@
+/* Shared design tokens. See docs/DESIGN.md. */
+:root {
+  /* Night sky and panels */
+  --sky: #17184b;
+  --sky-deep: #0f1038;
+  --panel: #2a2c74;
+  --panel-raised: #383b93;
+  --panel-sunken: #1f2160;
+  --line: #4a4eb0;
+  --ink: #0e0f36;
+
+  /* Text */
+  --text: #ffffff;
+  --text-soft: #c9ccf7;
+
+  /* Toy globe */
+  --ocean: #2f8cff;
+  --ocean-shade: #1f6ce0;
+  --ocean-light: #62b2ff;
+  --land: #72dd7c;
+  --land-shade: #45b566;
+  --land-light: #a4f0a0;
+  --ice: #f4fbff;
+
+  /* Meaning. Used the same everywhere. */
+  --download: #4cd9f5;
+  --upload: #ff9d5c;
+  --outgoing: #4cd9f5;
+  --incoming: #ffb648;
+  --unknown: #a9acd8;
+  --action: #ff6b81;
+  --action-press: #e4506a;
+  --live: #4be38f;
+  --notice: #ffd23f;
+
+  /* Shape */
+  --radius-s: 10px;
+  --radius-m: 16px;
+  --radius-l: 24px;
+  --stroke: 3px;
+  --font: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  --pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
