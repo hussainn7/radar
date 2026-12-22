@@ -138,6 +138,18 @@ describe("companies", () => {
     expect(otter.querySelector(".letter")?.textContent?.trim()).toBe("O");
   });
 
+  it("are what an arc leads to when it is pointed at", async () => {
+    const { globe, host } = await showing(cloudy());
+    const [harbor, quill] = globe.view!.routes;
+    globe.hover({ kind: "route", id: harbor!.id }, 10, 10);
+    host.advance(16);
+    const tip = () => document.querySelector(".tip")!.textContent;
+    expect(tip()).toMatch(/Harbor\s+Google, Otter Networks \+1/);
+    globe.hover({ kind: "route", id: quill!.id }, 10, 10);
+    host.advance(16);
+    expect(tip()).toMatch(/Quill\s+1 connection/);
+  });
+
   it("are found by the search and explained by the inspector", async () => {
     const { host } = await showing(cloudy());
     await user.type(screen.getByRole("textbox", { name: "Search" }), "otter");

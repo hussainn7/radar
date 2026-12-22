@@ -6,11 +6,11 @@
     type GlobeOptions,
     type GlobePick,
     type GlobeView,
+    type RouteView,
   } from "../contract";
   import Mark from "../logos/Mark.svelte";
   import { formatCount } from "./format";
   import type { Session } from "./session.svelte";
-  import { directionName } from "./wording";
 
   interface Props {
     session: Session;
@@ -76,8 +76,40 @@
     const ids = pick.kind === "route" ? [pick.id] : pick.routeIds;
     return ids.flatMap((id) => session.route(id) ?? []);
   });
+  /** Where from the pointer, and how far from the panels around the globe. */
+  const AWAY = 16;
+  let tipSize = $state.raw({ width: 0, height: 0 });
+  const measure: Attachment<HTMLElement> = (node) => {
+    // Its size only changes with what it says.
+    void listed;
+    tipSize = { width: node.offsetWidth, height: node.offsetHeight };
+  };
+  /** Next to the pointer, but never under a panel. */
+  const spot = $derived.by(() => {
+    if (!hover) return { x: 0, y: 0 };
+    const right = window.innerWidth - inset.right - AWAY;
+    const bottom = window.innerHeight - inset.bottom - AWAY;
+    const { x, y } = hover;
+    const fits = x + AWAY + tipSize.width <= right;
+    return {
+      x: Math.max(AWAY, fits ? x + AWAY : x - AWAY - tipSize.width),
+      y: Math.max(AWAY, Math.min(y + AWAY, bottom - tipSize.height)),
+    };
+  });
   /** One line more would say no more than the line it replaces. */
   const listed = $derived(tip.length > 4 ? tip.slice(0, 3) : tip);
+
+  /** To whom an arc leads: companies, or else how many connections. */
+  function whom({ id, connections }: RouteView): string {
+    const companies = new Set<string>();
+    for (const { routeId, connections } of session.view.endpoints) {
+      const company = routeId === id && connections[0]?.company;
+      if (company) companies.add(company);
+    }
+    return companies.size > 0
+      ? names.companies([...companies])
+      : formatCount(connections, "connection");
+  }
 
   const run: Attachment<HTMLCanvasElement> = (canvas) => {
     let globe;
@@ -146,19 +178,20 @@
     <div
       class="tip panel"
       aria-hidden="true"
-      style:transform="translate({hover.x + 14}px, {hover.y + 18}px)"
+      style:transform="translate({spot.x}px, {spot.y}px)"
+      {@attach measure}
     >
-      {#each listed as { id, appId, connections, direction } (id)}
+      {#each listed as route (route.id)}
         <div class="route">
-          <Mark picture={session.picture(appId)} size={22} />
+          <Mark picture={session.picture(route.appId)} size={22} />
           <span>
-            <strong>{names.app(appId)}</strong>
-            {directionName(direction)}, {formatCount(connections, "connection")}
+            <strong>{names.app(route.appId)}</strong>
+            <span class="whom">{whom(route)}</span>
           </span>
         </div>
       {/each}
       {#if tip.length > listed.length}
-        <div>and {tip.length - listed.length} more</div>
+        <div class="whom">and {tip.length - listed.length} more</div>
       {/if}
     </div>
   {/if}
@@ -206,6 +239,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  .whom {
+    color: var(--text-soft);
   }
 
   strong {
