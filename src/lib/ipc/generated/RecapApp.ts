@@ -12,4 +12,12 @@ newEndpoints: number,
 /**
  * Already open when the interval began.
  */
-preexistingEndpoints: number, newConnections: number, };
+preexistingEndpoints: number, newConnections: number, 
+/**
+ * Observed during the interval, with the limits of [`ActivityBucket`].
+ */
+bytesIn: number, bytesOut: number, 
+/**
+ * Distinct countries of the placed endpoints.
+ */
+countries: number, };

@@ -1,3 +1,4 @@
+export type { ActivityBucket } from "./generated/ActivityBucket";
 export type { AddressScope } from "./generated/AddressScope";
 export type { App } from "./generated/App";
 export type { AppKind } from "./generated/AppKind";
@@ -12,7 +13,9 @@ export type { Direction } from "./generated/Direction";
 export type { EngineMessage } from "./generated/EngineMessage";
 export type { Gap } from "./generated/Gap";
 export type { GeoStatus } from "./generated/GeoStatus";
+export type { GroupActivity } from "./generated/GroupActivity";
 export type { HandsOff } from "./generated/HandsOff";
+export type { HistoryStatus } from "./generated/HistoryStatus";
 export type { Mode } from "./generated/Mode";
 export type { Origin } from "./generated/Origin";
 export type { Phase } from "./generated/Phase";

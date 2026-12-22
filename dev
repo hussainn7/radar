@@ -1,0 +1,51 @@
+#!/bin/bash
+# Checks what is needed to build Radar, then starts it with hot reload.
+#   ./dev          start the app
+#   ./dev check    run every check that CI runs
+#   ./dev doctor   only check the tools
+set -euo pipefail
+cd "$(dirname "$0")"
+
+fail() {
+  printf '\n%s\n' "$1" >&2
+  exit 1
+}
+
+doctor() {
+  [ "$(uname -s)" = Darwin ] || fail "Radar runs on macOS only."
+  [ "$(uname -m)" = arm64 ] || echo "Note: only Apple Silicon is tested."
+  xcode-select -p >/dev/null 2>&1 ||
+    fail "The Xcode command line tools are missing. Install them with: xcode-select --install"
+  if ! command -v cargo >/dev/null 2>&1; then
+    [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+  fi
+  command -v cargo >/dev/null 2>&1 ||
+    fail "Rust is missing. Install it from https://rustup.rs and run ./dev again."
+  command -v node >/dev/null 2>&1 ||
+    fail "Node.js 22.12 or newer is missing. Get it from https://nodejs.org and run ./dev again."
+  node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=12)?0:1)' ||
+    fail "Node.js 22.12 or newer is needed, found $(node --version)."
+  if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+    npm ci --no-audit --no-fund
+  fi
+  echo "$(rustc --version) · node $(node --version) · macOS $(sw_vers -productVersion)"
+}
+
+case "${1:-start}" in
+  doctor) doctor ;;
+  check)
+    doctor
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo test --workspace
+    npm run -s format:check
+    npm run -s check
+    npm test
+    npm run -s build
+    ;;
+  start)
+    doctor
+    exec npm run tauri -- dev
+    ;;
+  *) fail "Usage: ./dev [start|check|doctor]" ;;
+esac

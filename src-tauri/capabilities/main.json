@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The complete list of what the interface may ask for. No shell, no filesystem, no network.",
+  "windows": ["main"],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "allow-connect",
+    "allow-disconnect",
+    "allow-acknowledge",
+    "allow-resync",
+    "allow-set-mode",
+    "allow-start-hands-off",
+    "allow-reset-hands-off",
+    "allow-clear-history",
+    "allow-update-settings",
+    "allow-import-geo-database",
+    "allow-remove-geo-database",
+    "allow-app-icon"
+  ]
+}

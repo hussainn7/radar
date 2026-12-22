@@ -4,4 +4,13 @@ import type { AppKind } from "./AppKind";
 /**
  * Processes grouped the way a person thinks of them.
  */
-export type App = { id: string, name: string, kind: AppKind, };
+export type App = { id: string, 
+/**
+ * What to show.
+ */
+name: string, 
+/**
+ * The technical name, if `name` is a plainer one, as with "apsd" for "Push
+ * notifications".
+ */
+alias: string | null, kind: AppKind, };

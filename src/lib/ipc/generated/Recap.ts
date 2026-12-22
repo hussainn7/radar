@@ -18,7 +18,16 @@ apps: Array<RecapApp>,
 /**
  * Distinct across all apps, so not the sum of the rows.
  */
-endpoints: number, newEndpoints: number, preexistingEndpoints: number, 
+endpoints: number, newEndpoints: number, preexistingEndpoints: number, bytesIn: number, bytesOut: number, 
+/**
+ * Distinct across all apps.
+ */
+countries: number, 
+/**
+ * Records were left out because of the memory limit, so every count is a
+ * minimum.
+ */
+truncated: boolean, 
 /**
  * One factual sentence.
  */
