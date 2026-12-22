@@ -1,10 +1,10 @@
-<!-- @component One big friendly number with its meaning below. -->
+<!-- @component A number with its meaning below. -->
 <script lang="ts">
   let { value, label }: { value: string; label: string } = $props();
 </script>
 
 <div class="tally">
-  {#key value}<strong>{value}</strong>{/key}
+  <strong>{value}</strong>
   <span>{label}</span>
 </div>
 
@@ -18,17 +18,16 @@
 
   strong {
     display: block;
-    font-size: 24px;
-    font-weight: 900;
+    font-size: 20px;
+    font-weight: 600;
     line-height: 1.15;
     white-space: nowrap;
-    animation: bump 220ms var(--pop);
   }
 
   span {
     display: block;
     color: var(--text-soft);
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.25;
   }
 </style>

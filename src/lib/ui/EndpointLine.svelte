@@ -64,7 +64,7 @@
   }
 
   .where {
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .details {

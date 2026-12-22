@@ -31,10 +31,10 @@
     ["connections", "New"],
   ];
   /** Room for one bar, and what is left free of it. */
-  const BAR = 15;
-  const SPACE = 4;
+  const BAR = 10;
+  const SPACE = 2;
   const HEIGHT = 46;
-  const LEAST = 4;
+  const LEAST = 2;
   const LABEL_WIDTH = 92;
   const SNAP = 6;
   const MINUTE = 60_000;
@@ -125,7 +125,7 @@
         const height = Math.max(LEAST, (size / top) * (HEIGHT - LEAST));
         y -= height;
         const key = `${start} ${index}`;
-        const rx = Math.min(4, height / 2, across / 2);
+        const rx = Math.min(1.5, height / 2, across / 2);
         return [{ key, start, color, x, y, height, width: across, rx }];
       });
     });
@@ -410,8 +410,8 @@
     place-items: center;
     overflow: hidden;
     border-radius: var(--radius-s);
-    font-size: 12.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 550;
     white-space: nowrap;
   }
 
@@ -435,7 +435,7 @@
     align-items: center;
     gap: 5px;
     padding: 2px 10px;
-    border-radius: 12px;
+    border-radius: 5px;
     background: var(--ink);
   }
 
@@ -447,11 +447,10 @@
 
   .head {
     position: absolute;
-    inset-block: 20px -3px;
+    inset-block: 20px 0;
     z-index: 2;
-    width: 4px;
-    margin-left: -2px;
-    border-radius: 2px;
+    width: 2px;
+    margin-left: -1px;
     background: var(--text);
   }
 
@@ -459,11 +458,11 @@
     position: absolute;
     bottom: 100%;
     padding: 1px 8px;
-    border-radius: 10px;
+    border-radius: 5px;
     background: var(--text);
     color: var(--ink);
-    font-size: 12.5px;
-    font-weight: 800;
+    font-size: 12px;
+    font-weight: 600;
     white-space: nowrap;
     transform: translateX(-50%);
   }
@@ -475,11 +474,11 @@
     overflow: hidden;
     height: 17px;
     min-width: 12px;
-    border-radius: 9px;
+    border-radius: 5px;
     background: var(--action);
     color: var(--ink);
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 600;
     line-height: 17px;
     text-align: center;
     white-space: nowrap;

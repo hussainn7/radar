@@ -192,7 +192,7 @@
   .name {
     overflow: hidden;
     font-size: 15px;
-    font-weight: 800;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

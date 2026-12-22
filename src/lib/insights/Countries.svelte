@@ -228,12 +228,12 @@ one tells its addresses and which apps are connected there.
     height: 14px;
     border-radius: 7px;
     background: linear-gradient(var(--land) 62%, var(--land-shade) 62%);
-    transition: width 320ms var(--pop);
-    animation: widen 420ms var(--pop) backwards;
+    transition: width 320ms var(--ease);
+    animation: widen 420ms var(--ease) backwards;
   }
 
   b {
-    font-weight: 800;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -243,7 +243,7 @@ one tells its addresses and which apps are connected there.
     border-radius: var(--radius-m);
     background: var(--panel-sunken);
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .details ul {
@@ -312,8 +312,8 @@ one tells its addresses and which apps are connected there.
     );
     color: var(--ink);
     font-size: 15px;
-    transition: height 320ms var(--pop);
-    animation: rise 420ms var(--pop) backwards;
+    transition: height 320ms var(--ease);
+    animation: rise 420ms var(--ease) backwards;
   }
 
   .wide .name {

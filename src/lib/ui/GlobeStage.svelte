@@ -197,7 +197,7 @@
     padding: 8px 12px 8px 8px;
     border-radius: var(--radius-m);
     background: var(--panel-raised);
-    font-size: 13px;
+    font-size: 12.5px;
     white-space: nowrap;
     pointer-events: none;
   }
@@ -209,6 +209,6 @@
   }
 
   strong {
-    font-weight: 800;
+    font-weight: 600;
   }
 </style>

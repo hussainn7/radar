@@ -305,7 +305,7 @@ the same scale. Stretches that were not observed stay visibly empty.
   .note {
     fill: var(--text-soft);
     stroke: none;
-    font-weight: 700;
+    font-weight: 550;
   }
 
   line {
@@ -325,7 +325,7 @@ the same scale. Stretches that were not observed stay visibly empty.
     background: var(--text);
     color: var(--ink);
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 550;
     pointer-events: none;
     transform: translateX(-50%);
   }
@@ -349,6 +349,6 @@ the same scale. Stretches that were not observed stay visibly empty.
     justify-content: space-between;
     color: var(--text-soft);
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 550;
   }
 </style>

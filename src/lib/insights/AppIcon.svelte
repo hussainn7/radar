@@ -46,7 +46,7 @@
 
   span {
     color: var(--ink);
-    font-weight: 900;
+    font-weight: 650;
     line-height: 1;
   }
 </style>

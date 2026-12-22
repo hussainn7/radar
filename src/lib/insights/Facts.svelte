@@ -65,7 +65,7 @@
     padding: 12px;
     border-radius: var(--radius-m);
     color: var(--ink);
-    animation: stick 320ms var(--pop) backwards;
+    animation: stick 320ms var(--ease) backwards;
   }
 
   .picture {
@@ -85,14 +85,14 @@
     grid-area: title;
     margin: 0;
     font-size: 15px;
-    font-weight: 900;
+    font-weight: 650;
     line-height: 1.2;
   }
 
   p {
     grid-area: text;
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 550;
     line-height: 1.3;
     overflow-wrap: anywhere;
     text-wrap: pretty;

@@ -194,7 +194,7 @@
     flex-direction: column;
     max-height: 100%;
     padding: 14px 8px 12px;
-    animation: pop-in 320ms var(--pop);
+    animation: appear 320ms var(--ease);
   }
 
   section > :global(:not([role="tree"])) {
@@ -204,7 +204,7 @@
   .when {
     color: var(--text-soft);
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 550;
   }
 
   h2 {
@@ -215,9 +215,9 @@
   .number {
     display: inline-block;
     font-size: 60px;
-    font-weight: 900;
+    font-weight: 650;
     line-height: 1.1;
-    animation: bump 220ms var(--pop);
+    animation: bump 220ms var(--ease);
   }
 
   .tallies {
@@ -234,7 +234,7 @@
     color: var(--text-soft);
     font-size: 13px;
     text-wrap: pretty;
-    animation: pop-in 320ms var(--pop);
+    animation: appear 320ms var(--ease);
   }
 
   .after p + p {
@@ -244,7 +244,7 @@
   .highlight {
     color: var(--text);
     font-size: 18px;
-    font-weight: 800;
+    font-weight: 600;
     line-height: 1.3;
   }
 
@@ -266,7 +266,7 @@
   .name,
   .count {
     font-size: 15px;
-    font-weight: 800;
+    font-weight: 600;
   }
 
   .name,

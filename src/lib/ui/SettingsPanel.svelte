@@ -260,7 +260,7 @@
   .error {
     padding: 0;
     color: var(--notice);
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .actions {
@@ -296,7 +296,7 @@
     align-items: center;
     justify-content: space-between;
     padding-top: 8px;
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .toggle {

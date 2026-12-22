@@ -54,9 +54,8 @@
     padding: 10px 10px 10px 16px;
     border-radius: var(--radius-m);
     background: var(--notice);
-    box-shadow: 0 var(--lip) 0 var(--ink);
     color: var(--ink);
-    font-weight: 700;
+    font-weight: 550;
     transform: translateX(-50%);
     pointer-events: auto;
   }
@@ -74,7 +73,7 @@
 
   span {
     display: block;
-    font-weight: 500;
+    font-weight: 400;
   }
 
   button {

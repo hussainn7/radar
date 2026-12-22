@@ -48,7 +48,7 @@
     flex-direction: column;
     max-height: 100%;
     padding: 12px 14px;
-    animation: pop-in 240ms var(--pop);
+    animation: appear 240ms var(--ease);
   }
 
   .head {
@@ -61,7 +61,7 @@
   h2 {
     flex: 1;
     min-width: 0;
-    font-size: 19px;
+    font-size: 16px;
     line-height: 1.2;
     overflow-wrap: anywhere;
   }

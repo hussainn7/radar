@@ -83,7 +83,7 @@
   }
 
   dd {
-    font-weight: 700;
+    font-weight: 550;
     overflow-wrap: anywhere;
   }
 
@@ -91,6 +91,6 @@
     display: block;
     color: var(--text-soft);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 400;
   }
 </style>

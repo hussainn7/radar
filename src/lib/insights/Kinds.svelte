@@ -107,7 +107,7 @@ Narrow: a ring of the three most common ones and the rest.
     column-gap: 12px;
     align-items: center;
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 550;
     line-height: 1.25;
   }
 
@@ -139,12 +139,12 @@ Narrow: a ring of the three most common ones and the rest.
     height: 16px;
     border-radius: 8px;
     background: linear-gradient(var(--ocean-light) 62%, var(--ocean) 62%);
-    transition: width 320ms var(--pop);
-    animation: grow 420ms var(--pop) backwards;
+    transition: width 320ms var(--ease);
+    animation: grow 420ms var(--ease) backwards;
   }
 
   b {
-    font-weight: 900;
+    font-weight: 650;
   }
 
   .still .bar {
@@ -171,7 +171,7 @@ Narrow: a ring of the three most common ones and the rest.
     gap: 8px;
     align-items: center;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 550;
     line-height: 1.2;
   }
 

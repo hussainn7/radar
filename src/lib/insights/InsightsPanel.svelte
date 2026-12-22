@@ -375,7 +375,7 @@ what it is placed in scrolls.
     align-items: center;
     gap: 8px;
     font-size: 18px;
-    font-weight: 900;
+    font-weight: 650;
     line-height: 1.2;
     white-space: nowrap;
   }
@@ -388,7 +388,7 @@ what it is placed in scrolls.
   .title p {
     color: var(--text-soft);
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .demo {
@@ -398,7 +398,7 @@ what it is placed in scrolls.
     background: var(--notice);
     color: var(--ink);
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 600;
   }
 
   .notice {
@@ -409,14 +409,14 @@ what it is placed in scrolls.
     border-radius: var(--radius-m);
     background: var(--notice);
     color: var(--ink);
-    font-weight: 700;
+    font-weight: 550;
     line-height: 1.3;
   }
 
   .notice strong,
   .empty strong {
     display: block;
-    font-weight: 900;
+    font-weight: 650;
   }
 
   .empty {
@@ -427,7 +427,7 @@ what it is placed in scrolls.
     border-radius: var(--radius-m);
     background: var(--panel-sunken);
     color: var(--text-soft);
-    font-weight: 600;
+    font-weight: 500;
     text-align: center;
   }
 
@@ -466,12 +466,12 @@ what it is placed in scrolls.
   }
 
   .shares li {
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .shares b {
     font-size: 20px;
-    font-weight: 900;
+    font-weight: 650;
   }
 
   .track {
@@ -488,7 +488,7 @@ what it is placed in scrolls.
     min-width: 6px;
     height: 100%;
     border-radius: 7px;
-    transition: width 320ms var(--pop);
+    transition: width 320ms var(--ease);
   }
 
   .track .still {

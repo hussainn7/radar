@@ -72,7 +72,7 @@
     gap: 12px;
     align-items: center;
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 550;
     line-height: 1.2;
   }
 
@@ -80,12 +80,12 @@
     display: block;
     color: var(--text-soft);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   b {
     font-size: 17px;
-    font-weight: 900;
+    font-weight: 650;
   }
 
   .badge {

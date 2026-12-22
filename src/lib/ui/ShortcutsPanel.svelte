@@ -32,11 +32,11 @@
     display: inline-block;
     min-width: 32px;
     padding: 3px 8px;
-    border-radius: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
     background: var(--panel-raised);
-    box-shadow: 0 2px 0 var(--ink);
     font: inherit;
-    font-weight: 800;
+    font-weight: 600;
     text-align: center;
     white-space: nowrap;
   }

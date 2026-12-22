@@ -147,7 +147,7 @@
 
   select {
     appearance: none;
-    font-weight: 700;
+    font-weight: 550;
   }
 
   option {

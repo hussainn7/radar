@@ -55,7 +55,7 @@
       {/if}
     </svg>
     <!-- The countdown is not announced: the start and the result are. -->
-    {#key left}<p class="left" aria-hidden="true">{left ?? "–"}</p>{/key}
+    <p class="left" aria-hidden="true">{left ?? "–"}</p>
   </div>
   <p class="guide">
     {#if waiting}
@@ -93,15 +93,15 @@
     gap: 14px;
     padding: 20px;
     text-align: center;
-    animation: pop-in 320ms var(--pop);
+    animation: appear 320ms var(--ease);
   }
 
   h2 {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 30px;
-    font-weight: 900;
+    font-size: 24px;
+    font-weight: 650;
     line-height: 1.1;
   }
 
@@ -117,8 +117,8 @@
 
   svg {
     width: 100%;
-    stroke: var(--panel-sunken);
-    stroke-width: 24;
+    stroke: var(--panel-raised);
+    stroke-width: 10;
     transform: rotate(-90deg);
   }
 
@@ -128,16 +128,14 @@
   }
 
   .left {
-    font-size: min(88px, 13vh);
-    font-weight: 900;
+    font-size: min(76px, 12vh);
+    font-weight: 500;
     line-height: 1;
-    animation: bump 240ms var(--pop);
   }
 
   .guide {
     max-width: 24ch;
-    font-size: 17px;
-    font-weight: 700;
+    font-size: 15px;
     line-height: 1.3;
     text-wrap: balance;
   }

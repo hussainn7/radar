@@ -31,18 +31,18 @@
 <style>
   .segmented {
     display: inline-flex;
-    padding: 3px;
-    border-radius: 15px;
+    padding: 2px;
+    border-radius: 8px;
     background: var(--panel-sunken);
   }
 
   label {
     position: relative;
     padding: 2px 10px;
-    border-radius: 12px;
+    border-radius: 6px;
     color: var(--text-soft);
-    font-size: 12.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 550;
     white-space: nowrap;
     transition:
       background-color var(--quick),
@@ -63,7 +63,7 @@
   }
 
   label:has(:focus-visible) {
-    outline: var(--stroke) solid var(--text);
+    outline: 2px solid var(--text);
     outline-offset: 2px;
   }
 </style>

@@ -131,7 +131,7 @@
 
   h3 {
     font-size: 17px;
-    font-weight: 800;
+    font-weight: 600;
     line-height: 1.2;
   }
 
@@ -168,20 +168,20 @@
 
   .big {
     font-size: 23px;
-    font-weight: 900;
+    font-weight: 650;
     line-height: 1;
   }
 
   .unit {
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 600;
   }
 
   .what {
     display: block;
     color: var(--text-soft);
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .chart {
@@ -202,18 +202,18 @@
   dt {
     color: var(--text-soft);
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 550;
   }
 
   dd {
     font-size: 20px;
-    font-weight: 900;
+    font-weight: 650;
     line-height: 1.15;
   }
 
   small {
     font-size: 14px;
-    font-weight: 800;
+    font-weight: 600;
   }
 
   .since {
@@ -223,7 +223,7 @@
     gap: 8px;
     color: var(--text-soft);
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .none {
@@ -232,7 +232,7 @@
     gap: 14px;
     padding: 14px 0;
     color: var(--text-soft);
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .wide {

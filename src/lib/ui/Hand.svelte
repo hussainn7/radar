@@ -9,9 +9,9 @@
 
 <style>
   svg {
-    width: 34px;
-    height: 38px;
-    stroke-width: 4.4;
+    width: 26px;
+    height: 29px;
+    stroke-width: 4;
   }
 
   .palm {

@@ -41,8 +41,7 @@
   .replay {
     display: grid;
     grid-auto-rows: 1fr;
-    gap: 10px;
-    padding-bottom: 3px;
+    gap: 8px;
   }
 
   .replay .button {
@@ -60,17 +59,13 @@
     justify-items: center;
     align-content: center;
     gap: 6px;
-    border: var(--stroke) solid var(--ink);
     border-radius: var(--radius-l);
     background: var(--action);
-    box-shadow:
-      inset 0 -8px 0 var(--action-press),
-      0 var(--lip) 0 var(--ink);
     color: var(--ink);
-    font-size: 19px;
-    font-weight: 900;
+    font-size: 15px;
+    font-weight: 650;
     white-space: nowrap;
-    transition: transform var(--quick);
+    transition: background-color var(--quick);
   }
 
   .primary:focus-visible {
@@ -78,17 +73,15 @@
   }
 
   .primary:hover:not(:disabled) {
-    transform: translateY(-2px);
+    background: var(--action-press);
   }
 
   .primary:active:not(:disabled) {
-    transform: translateY(var(--lip));
-    box-shadow: inset 0 -4px 0 var(--action-press);
+    filter: brightness(0.9);
   }
 
   .primary:disabled {
-    background: var(--panel);
-    box-shadow: 0 var(--lip) 0 var(--ink);
+    background: var(--panel-raised);
     color: var(--text-soft);
   }
 </style>

@@ -39,7 +39,7 @@
     border-radius: calc(var(--size) * 0.3);
     color: var(--ink);
     font-size: calc(var(--size) * 0.5);
-    font-weight: 900;
+    font-weight: 650;
     line-height: 1;
   }
 </style>

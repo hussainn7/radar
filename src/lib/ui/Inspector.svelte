@@ -164,7 +164,7 @@
   .who strong {
     display: block;
     font-size: 16px;
-    font-weight: 800;
+    font-weight: 600;
   }
 
   .summary {
@@ -209,7 +209,7 @@
   }
 
   .remote {
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .time {

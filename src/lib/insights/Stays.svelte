@@ -47,7 +47,7 @@
     gap: 16px;
     color: var(--text-soft);
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .key span {
@@ -101,8 +101,8 @@
     margin-inline: auto;
     border-radius: 6px;
     background: linear-gradient(to right, var(--tone) 72%, var(--shade) 72%);
-    transition: height 320ms var(--pop);
-    animation: rise 420ms var(--pop) backwards;
+    transition: height 320ms var(--ease);
+    animation: rise 420ms var(--ease) backwards;
   }
 
   .stack b + span {
@@ -116,7 +116,7 @@
 
   b {
     font-size: 17px;
-    font-weight: 900;
+    font-weight: 650;
     line-height: 1.3;
   }
 
@@ -124,7 +124,7 @@
     display: block;
     padding-top: 6px;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 550;
     line-height: 1.2;
   }
 

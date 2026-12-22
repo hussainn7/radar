@@ -144,7 +144,7 @@
 <style>
   .message {
     padding: 4px 0 12px;
-    animation: pop-in 240ms var(--pop);
+    animation: appear 240ms var(--ease);
   }
 
   h2 {

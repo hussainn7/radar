@@ -167,13 +167,13 @@
       var(--tone) 62%,
       color-mix(in srgb, var(--tone) 78%, var(--ink)) 62%
     );
-    transition: width 320ms var(--pop);
-    animation: grow 420ms var(--pop) backwards;
+    transition: width 320ms var(--ease);
+    animation: grow 420ms var(--ease) backwards;
   }
 
   .value {
     flex: none;
-    font-weight: 800;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -206,7 +206,7 @@
 
   .none {
     color: var(--text-soft);
-    font-weight: 700;
+    font-weight: 550;
   }
 
   .more {

@@ -2,23 +2,21 @@
 
 :root {
   color-scheme: dark;
-  --margin: 16px;
-  --gap: 12px;
-  /* Thickness of the lower edge that makes buttons and panels look solid. */
-  --lip: 4px;
-  --quick: 150ms var(--pop);
-  --slow: 320ms var(--pop);
+  --margin: 14px;
+  --gap: 10px;
+  --quick: 120ms var(--ease);
+  --slow: 280ms var(--ease);
 
-  font: 500 14px/1.4 var(--font);
+  font: 400 13px/1.4 var(--font);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
 @media (prefers-contrast: more) {
   :root {
-    --text-soft: #ffffff;
-    --line: #c9ccf7;
-    --panel: #1f2160;
+    --text-soft: #f3f5fa;
+    --line: #a3adc4;
+    --panel: #0c111e;
   }
 }
 
@@ -66,7 +64,7 @@ ul {
 
 h2,
 h3 {
-  font-weight: 800;
+  font-weight: 600;
 }
 
 ul {
@@ -101,7 +99,7 @@ svg {
 }
 
 :focus-visible {
-  outline: var(--stroke) solid var(--text);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: var(--radius-s);
 }
@@ -111,49 +109,38 @@ svg {
   outline: none;
 }
 
-@keyframes pop-in {
+@keyframes appear {
   from {
     opacity: 0;
-    transform: scale(0.92);
-  }
-}
-
-/* For numbers that change: readable all the time, however fast they do. */
-@keyframes bump {
-  40% {
-    transform: translateY(-6%) scale(1.05);
+    transform: translateY(6px);
   }
 }
 
 .panel {
-  border: var(--stroke) solid var(--ink);
+  border: var(--stroke) solid var(--line);
   border-radius: var(--radius-l);
   background: var(--panel);
-  box-shadow: 0 var(--lip) 0 var(--ink);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
 
-/* A solid button that sinks onto its lower edge while pressed. */
 .button {
   --face: var(--panel-raised);
   --face-lit: var(--line);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 4px 14px;
-  border-radius: 17px;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 12px;
+  border-radius: 8px;
   background: var(--face);
-  box-shadow: 0 3px 0 var(--ink);
-  font-weight: 700;
+  font-weight: 550;
   white-space: nowrap;
-  transition:
-    transform var(--quick),
-    background-color var(--quick);
+  transition: background-color var(--quick);
 }
 
 .button:focus-visible {
-  border-radius: 17px;
+  border-radius: 8px;
 }
 
 .button:hover:not(:disabled) {
@@ -161,8 +148,7 @@ svg {
 }
 
 .button:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 0 0 var(--ink);
+  filter: brightness(0.85);
 }
 
 .button[aria-pressed="true"],
@@ -178,21 +164,21 @@ svg {
 }
 
 .button.round {
-  width: 34px;
+  width: 30px;
   padding: 0;
 }
 
 .button svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: 2.4;
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
 }
 
 /* A text button inside a sentence. */
 .link {
   color: var(--text);
-  font-weight: 700;
-  text-decoration: underline 2px var(--line);
+  font-weight: 550;
+  text-decoration: underline 1px var(--text-soft);
   text-underline-offset: 3px;
 }
 
@@ -206,10 +192,10 @@ svg {
 
 .field {
   width: 100%;
-  min-height: 34px;
-  padding: 4px 12px;
-  border: 2px solid transparent;
-  border-radius: 17px;
+  min-height: 30px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--panel-sunken);
   -webkit-user-select: text;
   user-select: text;
@@ -235,12 +221,11 @@ svg {
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
-  border-bottom: var(--stroke) dotted transparent;
 }
 
-/* Set by `scrollHint`: a dotted edge says that the content goes on. */
+/* Set by `scrollHint`: a fading edge says that the content goes on. */
 .scroller[data-more] {
-  border-bottom-color: var(--line);
+  mask-image: linear-gradient(to top, transparent, black 28px);
 }
 
 .selectable {

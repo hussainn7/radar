@@ -116,12 +116,12 @@
   }
 
   .demo {
-    padding: 5px 12px;
-    border-radius: var(--radius-m);
+    padding: 5px 10px;
+    border-radius: var(--radius-s);
     background: var(--notice);
-    box-shadow: 0 3px 0 var(--ink);
     color: var(--ink);
-    font-weight: 900;
+    font-size: 12px;
+    font-weight: 650;
     white-space: nowrap;
   }
 
@@ -132,14 +132,14 @@
   }
 
   .headline {
-    font-size: clamp(17px, 1.75vw, 26px);
-    font-weight: 600;
+    font-size: clamp(16px, 1.6vw, 23px);
+    font-weight: 400;
     line-height: 1.2;
     text-wrap: balance;
   }
 
   .headline strong {
-    font-weight: 900;
+    font-weight: 650;
   }
 
   .below {
@@ -149,20 +149,20 @@
     gap: 2px 14px;
     padding-top: 3px;
     color: var(--text-soft);
-    font-size: 13px;
+    font-size: 12.5px;
     white-space: nowrap;
   }
 
   .word {
     color: var(--text);
-    font-weight: 800;
+    font-weight: 600;
   }
 
   .word::before {
     content: "";
     display: inline-block;
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     margin-right: 6px;
     border-radius: 50%;
     background: var(--notice);
@@ -199,7 +199,7 @@
     }
 
     .stats {
-      width: 34px;
+      width: 30px;
       padding: 0;
     }
 

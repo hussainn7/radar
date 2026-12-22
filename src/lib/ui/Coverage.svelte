@@ -145,7 +145,7 @@
 
   .link {
     color: var(--text-soft);
-    font-weight: 500;
+    font-weight: 400;
   }
 
   .link:hover {
@@ -160,7 +160,7 @@
     overflow: hidden;
     width: 420px;
     white-space: normal;
-    animation: pop-in 240ms var(--pop);
+    animation: appear 240ms var(--ease);
   }
 
   .details {
@@ -208,7 +208,7 @@
 
   dd {
     color: var(--text);
-    font-weight: 800;
+    font-weight: 600;
   }
 
   .lacking {

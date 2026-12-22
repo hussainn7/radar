@@ -148,7 +148,7 @@
 
   .frame {
     position: absolute;
-    inset: 32px var(--margin) calc(var(--margin) - 2px);
+    inset: 32px var(--margin) var(--margin);
     display: flex;
     flex-direction: column;
     gap: var(--gap);
@@ -194,8 +194,6 @@
   .column {
     position: relative;
     min-height: 0;
-    /* The lower edge of the panels is drawn outside of them. */
-    padding-bottom: var(--lip);
     pointer-events: none;
   }
 
@@ -222,17 +220,16 @@
 
   footer {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 138px;
+    grid-template-columns: minmax(0, 1fr) 124px;
     gap: var(--gap);
-    padding-bottom: var(--lip);
     transition: opacity var(--slow);
   }
 
   .time {
     display: grid;
-    grid-template-columns: 158px minmax(0, 1fr) auto;
-    gap: 18px;
-    padding: 8px 16px 8px 14px;
+    grid-template-columns: 138px minmax(0, 1fr) auto;
+    gap: 16px;
+    padding: 8px 14px;
   }
 
   .gone {

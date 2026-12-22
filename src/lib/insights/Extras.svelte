@@ -89,13 +89,13 @@
   }
 
   strong {
-    font-weight: 800;
+    font-weight: 600;
   }
 
   small {
     display: block;
     color: var(--text-soft);
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
   }
 </style>

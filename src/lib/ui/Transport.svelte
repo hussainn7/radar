@@ -84,9 +84,9 @@
   }
 
   .button.play {
-    width: 42px;
-    min-height: 42px;
-    border-radius: 21px;
+    width: 34px;
+    min-height: 34px;
+    border-radius: 17px;
     --face: var(--text);
     --face-lit: var(--text-soft);
     color: var(--ink);
@@ -98,9 +98,9 @@
   }
 
   .button.play :global(svg) {
-    width: 24px;
-    height: 24px;
-    stroke-width: 3;
+    width: 18px;
+    height: 18px;
+    stroke-width: 2.4;
   }
 
   .button.on {
@@ -113,8 +113,7 @@
   p {
     height: 1.25em;
     color: var(--text-soft);
-    font-size: 12.5px;
-    font-weight: 700;
+    font-size: 12px;
     line-height: 1.25;
     text-wrap: balance;
   }

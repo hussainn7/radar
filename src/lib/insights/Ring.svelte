@@ -65,7 +65,7 @@
     display: grid;
     align-content: center;
     justify-items: center;
-    font-weight: 900;
+    font-weight: 650;
     line-height: 1.1;
   }
 </style>

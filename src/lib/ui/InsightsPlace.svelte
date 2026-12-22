@@ -64,7 +64,7 @@
     flex-direction: column;
     height: 100%;
     padding: 12px;
-    animation: pop-in 240ms var(--pop);
+    animation: appear 240ms var(--ease);
   }
 
   /* Rows reach a little over the column, for their highlight. */
@@ -78,6 +78,6 @@
     top: -13px;
     right: -13px;
     z-index: 1;
-    border: var(--stroke) solid var(--ink);
+    border: var(--stroke) solid var(--line);
   }
 </style>
