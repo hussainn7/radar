@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { besideAnchor, LabelLayer, overlaps, within } from "./labels";
+import { View } from "./view";
+
+const NO_INSET = { left: 0, right: 0, top: 0, bottom: 0 };
+const view = new View();
+view.update({ lat: 0, lon: 0, zoom: 1 }, 800, 600, NO_INSET, 0);
+
+let layer: LabelLayer;
+
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(16);
+  const canvas = document.createElement("canvas");
+  document.body.replaceChildren(canvas);
+  layer = new LabelLayer(canvas);
+});
+afterEach(() => vi.restoreAllMocks());
+
+const shown = () =>
+  [...layer.root.children]
+    .filter((label) => (label as HTMLElement).style.opacity === "1")
+    .map((label) => label.textContent);
+
+it("puts boxes beside an anchor without covering it", () => {
+  for (const side of ["left", "right", "above", "below"] as const) {
+    const box = besideAnchor(side, 50, 50, 30, 10, {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+    });
+    expect(overlaps(box, { x: 48, y: 48, width: 4, height: 4 })).toBe(false);
+  }
+});
+
+it("compares boxes", () => {
+  const bounds = { x: 0, y: 0, width: 100, height: 100 };
+  expect(within({ x: 0, y: 0, width: 100, height: 100 }, bounds)).toBe(true);
+  expect(within({ x: 1, y: 0, width: 100, height: 100 }, bounds)).toBe(false);
+});
+
+it("moves a second label aside and hides one that has no room", () => {
+  layer.begin(view, NO_INSET);
+  for (const key of ["a", "b", "c", "d", "e", "f"]) {
+    layer.add(key, key, 400, 300, true, "right");
+  }
+  layer.end();
+  expect(shown()).toEqual(["a", "b", "c", "d"]);
+});
+
+it("hides labels of places on the far side and labels no longer wanted", () => {
+  layer.begin(view, NO_INSET);
+  layer.add("a", "A", 200, 100, true, "right");
+  layer.add("b", "B", 400, 300, false, "right");
+  layer.end();
+  expect(shown()).toEqual(["A"]);
+  layer.begin(view, NO_INSET);
+  layer.end();
+  expect(shown()).toEqual([]);
+});
+
+it("keeps an element for a place when the order changes", () => {
+  layer.begin(view, NO_INSET);
+  layer.add("a", "A", 200, 100, true, "right");
+  layer.add("b", "B", 400, 300, true, "right");
+  layer.end();
+  const [a] = layer.root.children;
+  layer.begin(view, NO_INSET);
+  layer.add("b", "B", 400, 300, true, "right");
+  layer.add("a", "A", 200, 100, true, "right");
+  layer.end();
+  expect(a!.textContent).toBe("A");
+  expect(layer.root.children).toHaveLength(2);
+});
+
+it("stays out of the panels", () => {
+  layer.begin(view, { ...NO_INSET, right: 350 });
+  layer.add("a", "A", 420, 300, true, "right");
+  layer.end();
+  const label = layer.root.firstElementChild as HTMLElement;
+  expect(label.style.transform).toMatch(/^translate3d\(309/);
+});
+
+it("removes its elements", () => {
+  layer.dispose();
+  expect(document.querySelector("[data-globe-labels]")).toBeNull();
+});

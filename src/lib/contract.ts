@@ -173,7 +173,10 @@ export interface GlobeView {
   selectedRouteId: string | null;
   /** Dims everything else. */
   isolatedAppId: string | null;
-  /** Labels to draw near selected or hovered places. Empty in privacy mode. */
+  /**
+   * Text by place id, drawn near selected, hovered or isolated places. Empty in
+   * privacy mode.
+   */
   labels: ReadonlyMap<string, string>;
 }
 
@@ -210,6 +213,7 @@ export interface GlobeScene {
   focusRoute(id: string): void;
   /** Rotate by degrees or zoom by a factor, for keyboard control. */
   nudge(change: { lat?: number; lon?: number; zoom?: number }): void;
+  /** `x` and `y` are CSS pixels from the top left of the canvas. */
   onHover(handler: (pick: GlobePick, x: number, y: number) => void): void;
   onSelect(handler: (pick: GlobePick) => void): void;
   /** Frame times since the previous call. */

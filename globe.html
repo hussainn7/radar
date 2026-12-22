@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>Radar globe (development)</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #07090c;
+        color: #cfc9bb;
+        font: 12px/1.5 system-ui;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      pre {
+        position: fixed;
+        left: 12px;
+        bottom: 12px;
+        margin: 0;
+        opacity: 0.6;
+        pointer-events: none;
+      }
+      [data-panel] {
+        position: fixed;
+        inset: 0 auto 0 0;
+        background: rgb(255 255 255 / 4%);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="globe"></canvas>
+    <pre id="log"></pre>
+    <script type="module" src="/src/lib/globe/dev/main.ts"></script>
+  </body>
+</html>
