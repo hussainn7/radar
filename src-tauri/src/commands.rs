@@ -131,11 +131,11 @@ pub async fn app_icon(app: AppHandle, app_id: String) -> Option<String> {
     if !app.state::<AppState>().has_reported(&app_id) {
         return None;
     }
-    let bundle = icon::bundle_of(&app_id)?;
+    let source = icon::source_of(&app_id)?;
     // AppKit is only touched on the main thread.
     let (reply, icon) = std::sync::mpsc::sync_channel(1);
     app.run_on_main_thread(move || {
-        let _ = reply.send(icon::png_of(&bundle));
+        let _ = reply.send(icon::png_of(&source));
     })
     .ok()?;
     let png = tauri::async_runtime::spawn_blocking(move || icon.recv().ok().flatten())
