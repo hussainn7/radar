@@ -1,6 +1,6 @@
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
-use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString, ns_string};
+use objc2_foundation::{NSBundle, NSDictionary, NSPoint, NSRect, NSSize, NSString, ns_string};
 use std::path::{Path, PathBuf};
 
 /// Pixels. Shown at up to 40 points on a Retina display.
@@ -24,10 +24,26 @@ pub fn source_of(app_id: &str) -> Option<Source> {
         .then(|| Source::Bundle(path.to_owned()))
 }
 
+/// Whether an app says that it has no icon. Many helpers of macOS do, and an empty
+/// tile in their place would say nothing. An iPhone app on a Mac has its
+/// `Info.plist` elsewhere, so without one the answer is no.
+fn lacks_icon(bundle: &Path) -> bool {
+    let named = |key: &NSString| {
+        let path = NSString::from_str(&bundle.to_string_lossy());
+        NSBundle::bundleWithPath(&path)
+            .is_some_and(|bundle| bundle.objectForInfoDictionaryKey(key).is_some())
+    };
+    bundle.join("Contents/Info.plist").is_file()
+        && !named(ns_string!("CFBundleIconFile"))
+        && !named(ns_string!("CFBundleIconName"))
+        && !named(ns_string!("CFBundleIcons"))
+}
+
 /// Must run on the main thread.
 pub fn png_of(source: &Source) -> Option<Vec<u8>> {
     autoreleasepool(|_| {
         let path = match source {
+            Source::Bundle(bundle) if lacks_icon(bundle) => return None,
             Source::Bundle(bundle) => NSString::from_str(bundle.to_str()?),
             Source::Simulator => NSWorkspace::sharedWorkspace()
                 .URLForApplicationWithBundleIdentifier(ns_string!("com.apple.iphonesimulator"))?
@@ -72,6 +88,22 @@ mod tests {
         let png = png_of(&source).expect("icon");
         assert!(png.starts_with(b"\x89PNG"));
         assert!(png.len() < 100_000, "{} bytes", png.len());
+    }
+
+    #[test]
+    fn a_helper_without_an_icon_of_its_own_has_none() {
+        let dir = std::env::temp_dir().join(format!("radar-icon-{}", std::process::id()));
+        let bundle = dir.join("Helper.app");
+        std::fs::create_dir_all(bundle.join("Contents")).expect("folder");
+        std::fs::write(
+            bundle.join("Contents/Info.plist"),
+            "<plist version=\"1.0\"><dict><key>CFBundleName</key>\
+             <string>Helper</string></dict></plist>",
+        )
+        .expect("file");
+        let png = png_of(&Source::Bundle(bundle));
+        std::fs::remove_dir_all(dir).expect("clean up");
+        assert_eq!(png, None);
     }
 
     #[test]
