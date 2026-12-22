@@ -158,6 +158,7 @@ export function fakeNames(
       concealed,
       app: aliases("App"),
       endpoint: aliases("Address"),
+      company: aliases("Company"),
       place: () => "Region hidden",
       country: aliases("Country"),
       flag: () => null,
@@ -167,6 +168,7 @@ export function fakeNames(
     concealed,
     app: (id) => apps.get(id)?.name ?? "Unknown app",
     endpoint: (id) => id,
+    company: (name) => name,
     place: ({ label }) => label,
     country: (code) => regions.of(code) ?? code,
     flag: (code) =>

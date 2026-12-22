@@ -2,7 +2,8 @@
 <script lang="ts">
   import { flip } from "svelte/animate";
   import type { NameBook } from "../contract";
-  import AppIcon from "./AppIcon.svelte";
+  import type { Picture } from "../logos";
+  import Mark from "../logos/Mark.svelte";
   import {
     appValue,
     rankApps,
@@ -16,7 +17,7 @@
     metric: AppMetric;
     names: NameBook;
     color: (appId: string) => string;
-    icon: (appId: string) => string | null;
+    picture: (appId: string) => Picture;
     /** Set apart from the others. */
     chosen: string | null;
     wide: boolean;
@@ -24,8 +25,17 @@
     onApp: (appId: string | null) => void;
   }
 
-  let { apps, metric, names, color, icon, chosen, wide, still, onApp }: Props =
-    $props();
+  let {
+    apps,
+    metric,
+    names,
+    color,
+    picture,
+    chosen,
+    wide,
+    still,
+    onApp,
+  }: Props = $props();
 
   let all = $state(false);
 
@@ -71,13 +81,7 @@
           aria-label="{names.app(app.appId)}, {spoken(app)}"
           onclick={() => onApp(app.appId === chosen ? null : app.appId)}
         >
-          <AppIcon
-            appId={app.appId}
-            {names}
-            {color}
-            {icon}
-            size={wide ? 36 : 34}
-          />
+          <Mark picture={picture(app.appId)} size={wide ? 36 : 34} />
           <span class="name">{names.app(app.appId)}</span>
           <span class="lane">
             <span

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Millis } from "../contract";
   import type { ConnectionRecord } from "../ipc/generated/ConnectionRecord";
-  import AppIcon from "./AppIcon.svelte";
+  import Mark from "../logos/Mark.svelte";
   import ConnectionFacts from "./ConnectionFacts.svelte";
   import { formatCount, formatTime } from "./format";
   import Glyph from "./Glyph.svelte";
@@ -79,7 +79,7 @@
 >
   {#if record}
     <div class="who">
-      <AppIcon {session} appId={record.appId} size={40} />
+      <Mark picture={session.picture(record.appId)} size={36} />
       <p>
         <strong>{names.app(record.appId)}</strong>
         {trafficKind(record)}, {record.ended ? "closed" : "open"}

@@ -6,7 +6,7 @@
 <script lang="ts">
   import type { Recap } from "../ipc/generated/Recap";
   import type { RecapApp } from "../ipc/generated/RecapApp";
-  import AppIcon from "./AppIcon.svelte";
+  import Mark from "../logos/Mark.svelte";
   import ConnectionTree from "./ConnectionTree.svelte";
   import { layer } from "./focus";
   import {
@@ -158,7 +158,7 @@
     >
       {#snippet item({ app, endpoints })}
         <span class="app" style:--app={session.color(app.appId)}>
-          <AppIcon {session} appId={app.appId} size={38} />
+          <Mark picture={session.picture(app.appId)} size={32} />
           <span class="text">
             <span class="name">{session.names.app(app.appId)}</span>
             <span class="count">{formatNumber(endpoints)}</span>

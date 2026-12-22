@@ -220,7 +220,7 @@
     border-radius: var(--radius-m);
   }
 
-  .dimmed :global(:is(.icon, .bar)) {
+  .dimmed :global(:is(.mark, .bar)) {
     opacity: 0.4;
   }
 

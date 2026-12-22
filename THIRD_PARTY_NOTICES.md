@@ -26,14 +26,25 @@ Copyright 2013-2019 Michael Bostock, under the ISC licence:
 It is derived from [Natural Earth](https://www.naturalearthdata.com/), which is
 in the public domain. Made with Natural Earth.
 
-### Approximate locations
+### Approximate locations and companies
 
-[IP Geolocation by DB-IP](https://db-ip.com). The file `radar-geo.bin` is made
-from a DB-IP Lite database, licensed under the
+[IP Geolocation by DB-IP](https://db-ip.com). The files `radar-geo.bin` and
+`radar-companies.bin` are made from the DB-IP Lite databases for cities and for
+autonomous systems, licensed under the
 [Creative Commons Attribution 4.0 International licence](https://creativecommons.org/licenses/by/4.0/).
-It was changed: converted to a smaller format with fewer fields and coarser
-coordinates. The data is provided as is, without warranty of any kind. DB-IP
-does not endorse Radar.
+They were changed: converted to a smaller format with fewer fields, coarser
+coordinates and plainer company names. The data is provided as is, without
+warranty of any kind. DB-IP does not endorse Radar.
+
+### Logos
+
+The shapes of most logos are from [Simple Icons](https://simpleicons.org),
+released under
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). That
+covers the drawings, not the brands: names and logos are trademarks of their
+owners. Radar shows them only to say whose network an address belongs to or
+which program is running. None of the owners is connected with Radar or
+endorses it.
 
 ## Rust standard library
 

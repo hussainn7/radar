@@ -5,7 +5,8 @@ one tells its addresses and which apps are connected there.
 <script lang="ts">
   import { flip } from "svelte/animate";
   import type { NameBook } from "../contract";
-  import AppIcon from "./AppIcon.svelte";
+  import type { Picture } from "../logos";
+  import Mark from "../logos/Mark.svelte";
   import {
     countryValue,
     rankCountries,
@@ -21,8 +22,7 @@ one tells its addresses and which apps are connected there.
     /** What the ranking leaves out. */
     note: string | null;
     names: NameBook;
-    color: (appId: string) => string;
-    icon: (appId: string) => string | null;
+    picture: (appId: string) => Picture;
     /** The app that all of it is about, if any. */
     chosen: string | null;
     wide: boolean;
@@ -35,8 +35,7 @@ one tells its addresses and which apps are connected there.
     metric,
     note,
     names,
-    color,
-    icon,
+    picture,
     chosen,
     wide,
     still,
@@ -101,7 +100,7 @@ one tells its addresses and which apps are connected there.
         {#each country.apps as app (app.appId)}
           <li>
             <button type="button" onclick={() => onApp(app.appId)}>
-              <AppIcon appId={app.appId} {names} {color} {icon} size={24} />
+              <Mark picture={picture(app.appId)} size={24} />
               <span>{names.app(app.appId)}</span>
               <b>{count(app.addresses)}</b>
               <span class="visually-hidden">

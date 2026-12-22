@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { AppRow } from "../contract";
   import { NEUTRAL_COLOR } from "../palette";
-  import AppIcon from "./AppIcon.svelte";
+  import Mark from "../logos/Mark.svelte";
   import ConnectionTree from "./ConnectionTree.svelte";
   import Filters from "./Filters.svelte";
   import { formatCount } from "./format";
@@ -116,7 +116,7 @@
       {#snippet item({ id, title, summary, row, group })}
         <span class="app">
           {#if row}
-            <AppIcon {session} appId={id} size={34} />
+            <Mark picture={session.picture(id)} size={30} />
           {:else}
             <span class="services" style:background={NEUTRAL_COLOR}>
               <Glyph name="gear" />

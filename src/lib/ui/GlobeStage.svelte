@@ -7,7 +7,7 @@
     type GlobePick,
     type GlobeView,
   } from "../contract";
-  import AppIcon from "./AppIcon.svelte";
+  import Mark from "../logos/Mark.svelte";
   import { formatCount } from "./format";
   import type { Session } from "./session.svelte";
   import { directionName } from "./wording";
@@ -150,7 +150,7 @@
     >
       {#each listed as { id, appId, connections, direction } (id)}
         <div class="route">
-          <AppIcon {session} {appId} size={22} />
+          <Mark picture={session.picture(appId)} size={22} />
           <span>
             <strong>{names.app(appId)}</strong>
             {directionName(direction)}, {formatCount(connections, "connection")}

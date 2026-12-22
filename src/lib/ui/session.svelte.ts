@@ -22,6 +22,7 @@ import type { Place } from "../ipc/generated/Place";
 import type { Recap } from "../ipc/generated/Recap";
 import type { Settings } from "../ipc/generated/Settings";
 import type { Status } from "../ipc/generated/Status";
+import { companyLogo, demoLogo, programLogo, type Picture } from "../logos";
 import { AppColors } from "../palette";
 import { createPlaybackClock, createRecordStore, deriveView } from "../state";
 import {
@@ -228,7 +229,7 @@ export class Session {
   readonly #host: Host;
   readonly #clock = createPlaybackClock();
   readonly #aliases = createAliases();
-  readonly #icons = new SvelteMap<string, string | null>();
+  readonly #icons = new SvelteMap<string, string>();
   readonly #requestedIcons = new Set<string>();
   #palette = new AppColors();
   #paletteRevision = $state(0);
@@ -413,17 +414,32 @@ export class Session {
     return this.#palette.of(appId);
   };
 
-  /** `null` until it has arrived, if there is none, and in privacy mode. */
-  icon = (appId: string): string | null => {
-    if (this.privacy) return null;
-    void this.#requestIcon(appId);
-    return this.#icons.get(appId) ?? null;
+  /** Its icon in macOS, a logo, or an initial. In privacy mode a number. */
+  picture = (appId: string): Picture => {
+    const app = this.store.apps.get(appId);
+    if (app && app.kind !== "unattributed" && !this.privacy) {
+      void this.#requestIcon(appId);
+      const url = this.#icons.get(appId);
+      if (url !== undefined) return { kind: "image", url };
+      const made = this.mode === "demo" ? demoLogo(app.name) : null;
+      const logo = made ?? programLogo(app);
+      if (logo) return { kind: "logo", logo };
+    }
+    const text = this.names.mark(appId);
+    return { kind: "letter", text, color: this.color(appId) };
+  };
+
+  companyPicture = (name: string): Picture => {
+    const find = this.mode === "demo" ? demoLogo : companyLogo;
+    const logo = this.privacy ? null : find(name);
+    return logo
+      ? { kind: "logo", logo }
+      : { kind: "letter", text: this.names.companyMark(name), color: null };
   };
 
   async #requestIcon(appId: string): Promise<void> {
     if (!this.#backend || this.#requestedIcons.has(appId)) return;
     this.#requestedIcons.add(appId);
-    // An app without an icon gets a tile in its colour instead.
     const icon = await this.#backend.appIcon(appId).catch(() => null);
     if (icon !== null) this.#icons.set(appId, icon);
   }

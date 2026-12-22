@@ -586,7 +586,7 @@ describe("colours", () => {
     const colors = globe.view!.colors!;
     expect(colors.size).toBe(2);
     expect(colors.get(HARBOR)).not.toBe(colors.get(QUILL));
-    const tile = row(/Harbor/).querySelector<HTMLElement>(".tile")!;
+    const tile = row(/Harbor/).querySelector<HTMLElement>(".letter")!;
     tile.style.color = colors.get(HARBOR)!;
     expect(tile.style.background).toBe(tile.style.color);
 
@@ -604,7 +604,7 @@ describe("colours", () => {
     await setup.settle();
     setup.run(3);
     expect(row(/Harbor/).querySelector("img")?.src).toContain("AAAA");
-    expect(row(/Quill/).querySelector(".tile")?.textContent).toContain("Q");
+    expect(row(/Quill/).querySelector(".letter")?.textContent).toContain("Q");
     const asked = setup.backend.calls.filter(([name]) => name === "appIcon");
     expect(asked).toHaveLength(2);
   });

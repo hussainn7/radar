@@ -34,6 +34,7 @@ export interface Aliases {
   apps: AliasBook;
   endpoints: AliasBook;
   countries: AliasBook;
+  companies: AliasBook;
 }
 
 export function createAliases(): Aliases {
@@ -41,6 +42,7 @@ export function createAliases(): Aliases {
     apps: new AliasBook("App"),
     endpoints: new AliasBook("Address"),
     countries: new AliasBook("Country"),
+    companies: new AliasBook("Company"),
   };
 }
 
@@ -79,7 +81,18 @@ export class Names implements NameBook {
     if (this.concealed) return String(this.#aliases.apps.number(id));
     const app = this.#known.get(id);
     if (!app || app.kind === "unattributed") return "?";
-    return [...app.name][0]?.toUpperCase() ?? "?";
+    return initial(app.name);
+  }
+
+  company(name: string): string {
+    return this.concealed ? this.#aliases.companies.get(name) : name;
+  }
+
+  /** For the tile of a company without a logo. */
+  companyMark(name: string): string {
+    return this.concealed
+      ? String(this.#aliases.companies.number(name))
+      : initial(name);
   }
 
   endpoint(endpointId: string): string {
@@ -150,6 +163,10 @@ export class Names implements NameBook {
       .map((part) => (typeof part === "string" ? part : part.alias))
       .join("");
   }
+}
+
+function initial(name: string): string {
+  return [...name][0]?.toUpperCase() ?? "?";
 }
 
 function isCountryCode(code: string): boolean {

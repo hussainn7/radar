@@ -14,6 +14,7 @@ import type { Origin } from "./ipc/generated/Origin";
 import type { Place } from "./ipc/generated/Place";
 import type { Settings } from "./ipc/generated/Settings";
 import type { Status } from "./ipc/generated/Status";
+import type { Picture } from "./logos";
 
 /** Engine time, milliseconds since the Unix epoch. */
 export type Millis = number;
@@ -246,6 +247,8 @@ export interface NameBook {
   readonly concealed: boolean;
   app(id: string): string;
   endpoint(id: string): string;
+  /** Whose network an address belongs to. */
+  company(name: string): string;
   place(place: Place): string;
   /** "Germany", or an alias. */
   country(code: string): string;
@@ -266,7 +269,8 @@ export interface InsightsProps {
   appId: string | null;
   names: NameBook;
   color: (appId: string) => string;
-  icon: (appId: string) => string | null;
+  /** What stands next to the name of an app. */
+  picture: (appId: string) => Picture;
   /** `false`: a column of about 320 px. `true`: the full Stats view. */
   wide: boolean;
   reducedMotion: boolean;

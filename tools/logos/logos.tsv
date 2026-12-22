@@ -1,0 +1,204 @@
+# Which logo stands for which company and which command-line tool.
+# logo	Simple Icons release, if not the newest	companies	programs
+# Several names are separated by ";". A name that ends in "*" also covers what
+# continues it with another word: "IBM*" covers "IBM Deutschland".
+adidas		adidas*	
+adobe	11.0.0	Adobe	
+akamai		Akamai	
+alibabadotcom		Alibaba	
+amazon	11.0.0	Amazon	aws
+americanexpress		American Express*	
+android			adb
+ansible			ansible;ansible-playbook
+anthropic		Anthropic	
+apple		Apple	
+asus		ASUSTek COMPUTER	
+atandt		AT&T	
+audi		Audi	
+automattic		Automattic	
+backblaze		Backblaze	
+bankofamerica		Bank of America, National Association	
+barclays		Barclays*	
+bilibili		Bilibili HK	
+bmw		BMW*	
+boeing		Boeing*	
+bookingdotcom		Booking.com	
+bosch		Bosch*	
+bose		Bose	
+box		Box.com	
+bt		BT	
+bun			bun
+bunnydotnet		Bunny Communications;Bunny Technology;BUNNYWAY, informacijske storitve	
+bytedance		ByteDance	
+caddy			caddy
+chase		JPMorgan Chase	
+cisco		Cisco Systems*;Cisco IoT;Cisco OpenDNS	
+claude			claude
+cloudflare		Cloudflare	cloudflared;wrangler
+contabo		Contabo*	
+curl			curl
+cursor			cursor;cursor-agent
+dart			dart
+dell		Dell*	
+deno			deno
+deutschetelekom		Deutsche Telekom*	
+digitalocean		DigitalOcean	doctl
+docker		Docker	docker;com.docker*
+dotnet			dotnet
+dropbox		Dropbox	
+ea		Electronic Arts*	
+ebay		eBay	
+elixir			elixir;iex
+epicgames		Epic Games*	
+expedia		Expedia*	
+fastly		Fastly	
+ffmpeg			ffmpeg;ffplay
+flutter			flutter
+flydotio		Fly.io	flyctl
+ford		Ford Motor	
+garmin		Garmin International	
+generalelectric		General Electric	
+generalmotors		General Motors*	
+git			git;git-remote-http;git-remote-https;git-lfs
+github		GitHub	gh
+gitlab			glab;gitlab-runner
+gnubash			bash
+go			go;gopls
+godaddy		GoDaddy.com	
+google		Google	gcloud
+googlegemini			gemini
+gradle			gradle
+grafana			grafana;grafana-server
+hetzner		Hetzner	hcloud
+homebrew			brew
+honda		Honda Motor*	
+hostinger		Hostinger	
+hp		HP;Hewlett Packard*	
+hsbc		HSBC*	
+huawei		Huawei*	
+hyundai		Hyundai Motor*	
+ibm	11.0.0	IBM*	
+ikea		IKEA*	
+influxdb			influxd
+intel		Intel	
+ionos		Ionos	
+jupyter			jupyter;jupyter-lab;jupyter-notebook
+kakao		Kakao	
+kubernetes			kubectl;k9s;minikube
+lenovo		Lenovo*	
+lg		LG CNS	
+line		LINE	
+linkedin	11.0.0	LinkedIn	
+logitech	11.0.0	Logitech	
+lyft		Lyft	
+mailchimp		MailChimp	
+mariadb			mariadbd;mariadb
+mastercard		Mastercard*	
+mercedes	11.0.0	Mercedes-Benz*	
+meta		Meta	
+microsoft		Microsoft	az
+mongodb		MongoDB	mongod;mongosh
+mozilla		Mozilla	
+mullvad		Mullvad VPN	mullvad;mullvad-daemon
+mysql			mysqld;mysql
+nasa		National Aeronautics and Space Administration	
+naver		NAVER*	
+neovim			nvim
+netflix		Netflix	
+newrelic		New Relic	
+newyorktimes		The New York Times	
+nginx			nginx
+nike		Nike	
+nintendo	11.0.0	Nintendo	
+nodedotjs			node;npx
+notion		Notion Labs	
+npm			npm
+nvidia		Nvidia*	
+okta		Okta	
+ollama			ollama
+openai	11.0.0	OpenAI	codex
+openjdk			java
+oracle	11.0.0	Oracle	
+orange		Orange	
+ovh		OVHcloud	
+panasonic		Panasonic*	
+paypal		PayPal	
+perl			perl
+php			php;php-fpm
+pinterest		Pinterest	
+playstation		Sony	
+pnpm			pnpm
+postgresql			postgres;psql
+prometheus			prometheus
+proton		Proton	
+python			python*;pip;pip3
+quad9		Quad9	
+qualcomm		Qualcomm	
+rabbitmq			rabbitmq-server
+redis			redis-server;redis-cli
+render		Render	
+riotgames		Riot Games	
+roblox		Roblox	
+roku		Roku	
+ruby			ruby
+rust			cargo;rustup;rustc;rust-analyzer
+salesforce	11.0.0	Salesforce	
+samsung		Samsung*;SamsungSDS	
+sap		SAP*	
+scaleway		Scaleway	
+shopify		Shopify	shopify
+siemens		Siemens*	
+sky		Sky	
+snapchat		Snapchat	
+spacex		Starlink	
+square		Square	
+squareenix		Square Enix	
+squarespace		Squarespace	
+steam		Valve (Steam)	steamcmd
+stripe		Stripe	stripe
+swift			swift;swift-package
+syncthing			syncthing
+tailscale			tailscale;tailscaled
+taketwointeractivesoftware		Take-Two Interactive Software	
+target		Target	
+teamviewer		TeamViewer*	
+telefonica		Telefónica	
+telegram		Telegram	
+temporal			temporal
+terraform			terraform
+tesla		Tesla Motors*	
+tmobile	11.0.0	T-Mobile*	
+torproject			tor
+toyota		Toyota*	
+transmission			transmission-daemon
+tripadvisor		TripAdvisor	
+uber		Uber Technologies	
+ubiquiti		Ubiquiti*	
+ubuntu		Canonical Group	
+unity		Unity Technologies	
+ups		United Parcel Service	
+uv			uv;uvx
+vercel		Vercel	vercel
+verizon		Verizon	
+vim			vim
+virginmedia		Virgin Media	
+visa		VISA International Service Association;Visa Europe	
+vite			vite
+vk		VK;VKontakte	
+vodafone		Vodafone*	
+volkswagen		Volkswagen*	
+vultr		Vultr	
+walmart	11.0.0	Walmart*	
+warnerbros	11.0.0	Warner Bros*	
+webex		Cisco Webex	
+wellsfargo		Wells Fargo*	
+wikipedia		Wikipedia	
+wireguard			wireguard-go
+wix		Wix.com	
+x		X (Twitter)	
+xiaomi		Xiaomi*	
+yahoo	9.0.0	Yahoo	
+yarn			yarn
+zalando		Zalando	
+zoom		Zoom	
+zsh			zsh

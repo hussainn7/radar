@@ -98,7 +98,7 @@
       appId: id ?? null,
       names: fakeNames(store.apps, scene.concealed),
       color: (appId) => colors.of(appId),
-      icon: () => null,
+      picture: () => ({ kind: "letter", text: "A", color: null }),
       wide: scene.wide ?? false,
       reducedMotion,
       onApp: () => {},

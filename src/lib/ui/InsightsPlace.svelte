@@ -44,7 +44,7 @@
         appId={session.isolated}
         names={session.names}
         color={session.color}
-        icon={session.icon}
+        picture={session.picture}
         {wide}
         reducedMotion={session.reducedMotion}
         onApp={session.isolate}

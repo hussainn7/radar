@@ -22,6 +22,12 @@ const user = userEvent.setup();
 const HARBOR = "app:/Applications/Harbor";
 const DRIFTSYNC = "app:/Applications/Driftsync";
 
+const picture: InsightsProps["picture"] = () => ({
+  kind: "letter",
+  text: "A",
+  color: null,
+});
+
 function show(change: Partial<InsightsProps> = {}, options?: WorldOptions) {
   const store = change.store ?? makeWorld({ minutes: 6, ...options });
   const onApp = vi.fn();
@@ -33,7 +39,7 @@ function show(change: Partial<InsightsProps> = {}, options?: WorldOptions) {
     appId: null,
     names: fakeNames(store.apps),
     color: () => "#44cdff",
-    icon: () => null,
+    picture,
     wide: false,
     reducedMotion: true,
     onApp,
@@ -95,8 +101,6 @@ describe("privacy", () => {
     return [...secrets(setup).filter((s) => html.includes(s)), ...codes];
   }
 
-  const icon = (appId: string) => `icon:${appId}`;
-
   it.each([
     { wide: false, appId: null },
     { wide: true, appId: null },
@@ -104,31 +108,28 @@ describe("privacy", () => {
     { wide: true, appId: HARBOR },
   ])("puts nothing identifying into the page, %o", async (change) => {
     const { apps } = makeWorld({ minutes: 6 });
-    const setup = show({ ...change, icon, names: fakeNames(apps, true) });
+    const setup = show({ ...change, names: fakeNames(apps, true) });
     const html = await openEverything();
     expect(leaks(html, setup)).toEqual([]);
     expect(html).not.toMatch(FLAG);
-    expect(html).not.toContain("<img");
     expect(html).toContain("App 1");
     expect(html).toContain("Country 1");
   });
 
   it("would be noticed by these tests", async () => {
-    const setup = show({ icon });
+    const setup = show();
     const html = await openEverything();
     expect(leaks(html, setup)).toContain("Harbor");
     expect(leaks(html, setup)).toContain("Germany");
     expect(html).toMatch(FLAG);
-    expect(html).toContain("<img");
   });
 
   it("takes effect while everything is open", async () => {
-    const setup = show({ icon, wide: true });
+    const setup = show({ wide: true });
     await openEverything();
     await setup.rerender({ names: fakeNames(setup.store.apps, true) });
     expect(leaks(document.body.innerHTML, setup)).toEqual([]);
     expect(document.body.innerHTML).not.toMatch(FLAG);
-    expect(document.querySelector("img")).toBeNull();
   });
 });
 

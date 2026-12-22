@@ -7,7 +7,7 @@ what it is placed in scrolls.
   import type { InsightsProps } from "../contract";
   import Segmented from "../ui/Segmented.svelte";
   import AppBars from "./AppBars.svelte";
-  import AppIcon from "./AppIcon.svelte";
+  import Mark from "../logos/Mark.svelte";
   import Block from "./Block.svelte";
   import Countries from "./Countries.svelte";
   import { deriveInsights, type AppMetric, type CountryMetric } from "./derive";
@@ -36,7 +36,7 @@ what it is placed in scrolls.
     appId,
     names,
     color,
-    icon,
+    picture,
     wide,
     reducedMotion,
     onApp,
@@ -109,7 +109,7 @@ what it is placed in scrolls.
   <div class="page">
     <header>
       {#if appId !== null}
-        <AppIcon {appId} {names} {color} {icon} size={wide ? 56 : 38} />
+        <Mark picture={picture(appId)} size={wide ? 56 : 38} />
       {/if}
       <div class="title">
         <h3>
@@ -221,7 +221,7 @@ what it is placed in scrolls.
                 metric={appMetric}
                 {names}
                 {color}
-                {icon}
+                {picture}
                 chosen={appId}
                 {wide}
                 still={reducedMotion}
@@ -260,8 +260,7 @@ what it is placed in scrolls.
                     ? `Location unknown for ${insights.located.unknown} of ${plural(internet, "internet address", "internet addresses")}.`
                     : null}
                   {names}
-                  {color}
-                  {icon}
+                  {picture}
                   chosen={appId}
                   {wide}
                   still={reducedMotion}
