@@ -2324,11 +2324,9 @@ name = "radar-collector"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "proptest",
  "radar-protocol",
- "serde",
- "serde_json",
  "tempfile",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2360,6 +2358,19 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "ts-rs",
+]
+
+[[package]]
+name = "radar-verify"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "radar-collector",
+ "radar-core",
+ "radar-fixture",
+ "radar-protocol",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

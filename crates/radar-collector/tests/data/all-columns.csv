@@ -1,0 +1,3 @@
+time,,interface,state,bytes_in,bytes_out,rx_dupe,rx_ooo,re-tx,rtt_avg,rcvsize,tx_win,tc_class,tc_mgt,cc_algo,P,C,R,W,arch,
+12:00:00.000001,Example, Inc. 2.0.102,,,7,8,0,0,0,,,,,,,,,,,,
+12:00:00.000001,tcp4 192.0.2.10:50001<->198.51.100.7:443,en0,Established,7,8,0,0,0,20.31 ms,131072,131200,BE,-,cubic,-,-,-,-,so,
