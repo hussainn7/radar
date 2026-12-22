@@ -208,7 +208,7 @@ GeoLite2. It is held in memory, so a city database of 120 MB takes that much.
 | Open sockets beyond the records | Not tracked | Counted in `active_connections` only; those that get room later are `preexisting` |
 | Gaps | 1,000 | The oldest go, and the history before them |
 | Counter updates | 1,000 per delta | Those waiting longest go first; with 10,000 busy sockets each is up to date every ten samples. Activity is not affected. |
-| Activity | 360 buckets, 32 apps and 32 countries each | See above |
+| Activity | 360 buckets, 32 apps, 32 countries and 32 companies each | See above |
 | Arcs drawn | 300 | The number left out is shown |
 
 ## Performance

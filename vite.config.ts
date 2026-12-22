@@ -13,7 +13,7 @@ export default defineConfig({
   build: {
     // WebKit shipped with macOS 13, the oldest supported release.
     target: "safari16.4",
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 1200,
   },
   resolve: process.env.VITEST ? { conditions: ["browser"] } : {},
   test: {
