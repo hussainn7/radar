@@ -46,7 +46,12 @@
     "copyright": "Copyright © 2026 Hussain",
     "shortDescription": "See where your Mac connects",
     "longDescription": "A friendly, read-only network monitor. Radar shows the connections your Mac lets it see on a toy globe, with clear statistics and a 60-second Hands Off recording.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns"
+    ],
     "resources": {
       "../assets/geo/radar-geo.bin": "geo/radar-geo.bin",
       "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
