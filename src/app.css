@@ -1,0 +1,259 @@
+@import "./theme.css";
+
+:root {
+  color-scheme: dark;
+  --margin: 16px;
+  --gap: 12px;
+  /* Thickness of the lower edge that makes buttons and panels look solid. */
+  --lip: 4px;
+  --quick: 150ms var(--pop);
+  --slow: 320ms var(--pop);
+
+  font: 500 14px/1.4 var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --text-soft: #ffffff;
+    --line: #c9ccf7;
+    --panel: #1f2160;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--sky);
+  color: var(--text);
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+}
+
+h2,
+h3 {
+  font-weight: 800;
+}
+
+ul {
+  list-style: none;
+}
+
+button,
+input,
+select {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+}
+
+svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: var(--stroke) solid var(--text);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+
+/* A heading that only receives focus so that reading starts there. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+/* For numbers that change: readable all the time, however fast they do. */
+@keyframes bump {
+  40% {
+    transform: translateY(-6%) scale(1.05);
+  }
+}
+
+.panel {
+  border: var(--stroke) solid var(--ink);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  box-shadow: 0 var(--lip) 0 var(--ink);
+}
+
+/* A solid button that sinks onto its lower edge while pressed. */
+.button {
+  --face: var(--panel-raised);
+  --face-lit: var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 4px 14px;
+  border-radius: 17px;
+  background: var(--face);
+  box-shadow: 0 3px 0 var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    transform var(--quick),
+    background-color var(--quick);
+}
+
+.button:focus-visible {
+  border-radius: 17px;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--face-lit);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.button[aria-pressed="true"],
+.button[aria-expanded="true"] {
+  --face: var(--text);
+  --face-lit: var(--text-soft);
+  color: var(--ink);
+}
+
+.button:disabled {
+  --face: var(--panel-sunken);
+  color: var(--text-soft);
+}
+
+.button.round {
+  width: 34px;
+  padding: 0;
+}
+
+.button svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.4;
+}
+
+/* A text button inside a sentence. */
+.link {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: underline 2px var(--line);
+  text-underline-offset: 3px;
+}
+
+.link:hover:not(:disabled) {
+  text-decoration-color: currentColor;
+}
+
+.link:disabled {
+  color: var(--text-soft);
+}
+
+.field {
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 2px solid transparent;
+  border-radius: 17px;
+  background: var(--panel-sunken);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.field::placeholder {
+  color: var(--text-soft);
+  opacity: 1;
+}
+
+.field:focus {
+  outline: none;
+  border-color: var(--text);
+}
+
+.soft {
+  color: var(--text-soft);
+}
+
+.scroller {
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  border-bottom: var(--stroke) dotted transparent;
+}
+
+/* Set by `scrollHint`: a dotted edge says that the content goes on. */
+.scroller[data-more] {
+  border-bottom-color: var(--line);
+}
+
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
