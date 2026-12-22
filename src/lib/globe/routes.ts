@@ -23,9 +23,9 @@ const STACK_TOTAL = 0.7;
 const LANE_GAP = 0.04;
 const LANES_TOTAL = 5;
 const EASE = 9;
-/** Up to this many arcs and pins have their full size. */
+/** Up to this many arcs and dots have their full size. */
 const ROOMY_ARCS = 40;
-const ROOMY_PINS = 36;
+const ROOMY_DOTS = 36;
 
 const DIMMED = 0;
 const ASIDE = 0.35;
@@ -148,7 +148,7 @@ export class RouteSet {
     this.arcsDirty = this.markersDirty = true;
   }
 
-  /** 0 to 1: scales the presence of every place, to let all pins fall in. */
+  /** 0 to 1: scales the presence of every place, to let all dots come in. */
   setArrived(arrived: number): void {
     if (this.arrived === arrived) return;
     this.arrived = arrived;
@@ -306,18 +306,19 @@ export class RouteSet {
     place.focus = place.wantedFocus;
   };
 
-  /** Arcs and pins grow with their connections, and shrink in a crowd. */
+  /** Arcs and dots grow with their connections, and shrink in a crowd. */
   private resize(): void {
-    const arcs = crowding(this.routeTable.size, ROOMY_ARCS, 0.45);
+    const arcs = crowding(this.routeTable.size, ROOMY_ARCS, 0.25);
     for (let i = 0; i < this.routeTable.high; i++) {
       const slot = this.routes[i]!;
-      slot.width = arcs * clamp(4 + 0.55 * Math.log2(slot.connections), 4, 6.2);
+      slot.width =
+        arcs * clamp(1.6 + 0.35 * Math.log2(slot.connections), 1.6, 3);
     }
-    const pins = crowding(this.placeTable.size, ROOMY_PINS, 0.4);
+    const dots = crowding(this.placeTable.size, ROOMY_DOTS, 0.55);
     for (let i = 0; i < this.placeTable.high; i++) {
       const slot = this.places[i]!;
       slot.radius =
-        pins * clamp(6.2 + 1.35 * Math.log2(1 + slot.weight), 7, 12);
+        dots * clamp(2.8 + 0.8 * Math.log2(1 + slot.weight), 3.4, 6.5);
     }
   }
 

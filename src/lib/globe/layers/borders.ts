@@ -13,16 +13,16 @@ import {
   OneMinusSrcAlphaFactor,
   RawShaderMaterial,
 } from "three";
-import { blend } from "../style";
+import { blend, COLORS } from "../style";
 import { LAND } from "./body";
 import { FIELD_GLSL, fieldUniforms } from "./field";
 import { glslColor, HEADER, type FrameUniforms } from "./shared";
 
 /** In CSS pixels. */
-const WIDTH = 2.6;
+const WIDTH = 1.1;
 
 /**
- * Soft lines between countries, one instance per piece. They grow in from
+ * Thin lines between countries, one instance per piece. They grow in from
  * nothing as the globe comes near: from afar they would only be noise.
  */
 export class BorderLayer {
@@ -116,14 +116,13 @@ const borderMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
       flat in float vLength;
       out vec4 outColor;
 
-      const vec3 LIT = ${glslColor(blend(LAND[1], LAND[2], 0.85))};
-      const vec3 SHADED = ${glslColor(blend(LAND[0], LAND[1], 0.6))};
+      const vec3 LINE[3] = vec3[3](${LAND.map((tone) => glslColor(blend(tone, COLORS.text, 0.3))).join(", ")});
 
       void main() {
         vec2 end = vec2(vLocal.x - clamp(vLocal.x, 0.0, vLength), vLocal.y);
         float line = fill(length(end) - 0.5 * uWidth);
         vec3 p = normalize(vPoint);
-        vec3 color = mix(LIT, SHADED, shadeAt(p));
+        vec3 color = toneAt(LINE, p);
         // Only on land, and not quite to the coast.
         float alpha = line * smoothstep(0.02, 0.06, field(p).x) * uReveal;
         outColor = vec4(color * alpha, alpha);

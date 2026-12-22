@@ -266,16 +266,16 @@ export class LabelLayer {
       display: "flex",
       alignItems: "center",
       gap: "4px",
-      padding: "3px 10px 4px",
-      border: `2px solid ${cssColor(COLORS.ink)}`,
-      borderRadius: "11px",
+      padding: "2px 8px 3px",
+      border: `1px solid ${cssColor(COLORS.line)}`,
+      borderRadius: "7px",
       opacity: "0",
       color: cssColor(COLORS.text),
       background: cssColor(COLORS.panel),
-      fontFamily: '"SF Pro Rounded", ui-rounded, system-ui, sans-serif',
-      fontSize: "13px",
-      fontWeight: "700",
-      lineHeight: "18px",
+      fontFamily: "system-ui, -apple-system, sans-serif",
+      fontSize: "12px",
+      fontWeight: "550",
+      lineHeight: "17px",
       whiteSpace: "nowrap",
       willChange: "transform, opacity",
       transition: "opacity var(--globe-label-fade, 160ms) ease-out",
@@ -307,6 +307,6 @@ function write(element: HTMLElement, text: string): void {
   const picture = document.createElement("span");
   picture.textContent = flag;
   // The picture has empty space on both sides.
-  Object.assign(picture.style, { fontSize: "16px", margin: "0 -3px 0 -2px" });
+  Object.assign(picture.style, { fontSize: "14px", margin: "0 -2px 0 -2px" });
   element.replaceChildren(picture, text.slice(flag.length).trimStart());
 }

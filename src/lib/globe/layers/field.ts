@@ -49,10 +49,10 @@ export const FIELD_GLSL = /* glsl */ `
     return -0.5 * uRight + 0.62 * uUp - 0.6 * uForward;
   }
 
-  /** 1 in the shade, with a crisp edge. */
-  float shadeAt(vec3 p) {
-    float lit = dot(p, lightDirection());
-    float edge = max(fwidth(lit), 1e-4);
-    return 1.0 - smoothstep(-edge, edge, lit + 0.13);
+  /** From the shade over the normal tone to the side in the light. */
+  vec3 toneAt(vec3 tones[3], vec3 p) {
+    float lit = 0.5 + 0.5 * dot(p, lightDirection());
+    vec3 color = mix(tones[0], tones[1], smoothstep(0.15, 0.7, lit));
+    return mix(color, tones[2], smoothstep(0.6, 1.05, lit));
   }
 `;

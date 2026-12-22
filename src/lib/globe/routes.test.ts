@@ -250,7 +250,7 @@ describe("RouteSet", () => {
     expect(position("a")).toBe(2);
   });
 
-  it("draws thinner arcs and smaller pins in a crowd", () => {
+  it("draws thinner arcs and smaller dots in a crowd", () => {
     const many = (count: number) =>
       Array.from({ length: count }, (_, i) =>
         route(`r${i}`, { placeId: `p${i}`, lon: i / 2 }),
@@ -259,8 +259,8 @@ describe("RouteSet", () => {
     const { width } = set.route("r0")!;
     const { radius } = set.place("p0")!;
     set.apply(view(many(400)));
-    expect(set.route("r0")!.width).toBeLessThan(0.6 * width);
-    expect(set.route("r0")!.width).toBeGreaterThan(1);
+    expect(set.route("r0")!.width).toBeLessThan(0.7 * width);
+    expect(set.route("r0")!.width).toBeGreaterThan(0.8);
     expect(set.place("p0")!.radius).toBeLessThan(radius);
     expect(crowding(10, 40, 0.5)).toBe(1);
     expect(crowding(160, 40, 0.5)).toBe(0.5);
@@ -289,7 +289,7 @@ describe("RouteSet", () => {
     expect(set.changed).toBe(true);
   });
 
-  it("lets the first pins fall in without touching their presence", () => {
+  it("lets the first dots come in without touching their presence", () => {
     set.setArrived(0);
     set.apply(view([route("a")]));
     settle();

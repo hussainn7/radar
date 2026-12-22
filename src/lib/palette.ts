@@ -4,25 +4,24 @@ import type { App } from "./ipc/generated/App";
  * One colour per app, used by the list, the globe and every chart.
  *
  * They differ in lightness as well as hue, so the first seven also stay apart
- * with red-green colour blindness. All reach 3:1 on the panels. No colour can
- * do that on the ocean and the land as well: draw them with an `--ink` outline
- * there.
+ * with red-green colour blindness (OKLab distance 9 or more). All reach 3:1 on
+ * the panels and on the ocean. On land they need a dark edge.
  */
 export const APP_COLORS = [
-  "#fe5388",
-  "#ffd417",
-  "#27ffb0",
-  "#44cdff",
-  "#b273ff",
-  "#dd7f05",
-  "#f1a0ba",
-  "#b8bc2d",
-  "#9a9ffe",
-  "#69fdf7",
+  "#46e2c5",
+  "#e78d48",
+  "#a3b4fb",
+  "#cb5a6b",
+  "#e1d160",
+  "#9e6cc9",
+  "#3cacb7",
+  "#da8ca0",
+  "#a0a44a",
+  "#618ddc",
 ] as const;
 
 /** For apps beyond the ten slots, and for sockets without a known app. */
-export const NEUTRAL_COLOR = "#a9acd8";
+export const NEUTRAL_COLOR = "#8d96ab";
 
 const KIND_ORDER = {
   app: 0,

@@ -24,7 +24,7 @@ import {
 /** Distance of the neutral hub above the surface, in Earth radii. */
 export const HUB_LIFT = 0.25;
 /** Radius of the hub's ring, in Earth radii. */
-export const HUB_RING = 0.082;
+export const HUB_RING = 0.036;
 
 /** Below this angle an arc has no useful great circle, so it becomes a loop. */
 const LOOP_ANGLE = 0.09;

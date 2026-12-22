@@ -18,11 +18,10 @@ const SEGMENTS = 80;
 export const FLOW_PERIOD_MS = 240_000;
 /** Travel in Earth radii per second. */
 const SPEED = 0.34;
-/** Balls that hop along together, the first one largest. */
-const BALLS = 3;
-/** From one ball to the next, and from one hop to the next, in Earth radii. */
-const FOLLOW = 0.052;
-const HOP = 0.2;
+/** Sparks that travel together, the first one largest. */
+const SPARKS = 3;
+/** From one spark to the next, in Earth radii. */
+const FOLLOW = 0.022;
 /** Pause between two groups, in Earth radii. */
 const REST = 0.5;
 /** Arcs longer than this carry two groups. */
@@ -38,7 +37,7 @@ export interface ArcInstance {
   curve: ArcCurve;
   direction: Direction;
   color: Rgb;
-  /** Of the ribbon without its casing, in CSS pixels. */
+  /** In CSS pixels. */
   width: number;
   /** 0 to 1, where in its cycle this arc starts. */
   seed: number;
@@ -50,7 +49,7 @@ export interface ArcInstance {
 /** Fields of an instance, for reading it back. */
 export const ARC_FIELD = { presence: 8, focus: 9, color: 12 } as const;
 
-/** Ribbons, and in a second draw call the balls that hop along them. */
+/** Lines, and in a second draw call the sparks that run along them. */
 export class ArcLayer extends InstanceLayer {
   private readonly own: {
     uAxis: { value: OriginFrame["axis"] };
@@ -73,8 +72,8 @@ export class ArcLayer extends InstanceLayer {
     const all = { ...uniforms, ...own };
     super(
       [
-        { ...strip(SEGMENTS), material: ribbonMaterial(all), renderOrder: 2 },
-        { ...quads(2 * BALLS), material: ballMaterial(all), renderOrder: 3 },
+        { ...strip(SEGMENTS), material: lineMaterial(all), renderOrder: 2 },
+        { ...quads(2 * SPARKS), material: sparkMaterial(all), renderOrder: 3 },
       ],
       [
         { name: "aPlane", size: 4 },
@@ -93,7 +92,7 @@ export class ArcLayer extends InstanceLayer {
     this.own.uSpread.value = frame.spread;
   }
 
-  /** `flowMs` moves the balls. `still` shows arrowheads in their place. */
+  /** `flowMs` moves the sparks. `still` shows arrowheads in their place. */
   setFlow(flowMs: number, still: boolean): void {
     this.own.uFlow.value = (flowMs % FLOW_PERIOD_MS) / FLOW_PERIOD_MS;
     this.own.uStatic.value = still ? 1 : 0;
@@ -139,7 +138,7 @@ const arcLength = ({ angle, height }: ArcCurve): number =>
 function cyclesPerPeriod(curve: ArcCurve): number {
   const length = arcLength(curve);
   const groups = length > LONG ? 2 : 1;
-  const way = Math.max(length + BALLS * FOLLOW, groups * REST) + REST;
+  const way = Math.max(length + SPARKS * FOLLOW, groups * REST) + REST;
   return Math.max(1, Math.round((FLOW_PERIOD_MS / 1000) * (SPEED / way)));
 }
 
@@ -222,25 +221,23 @@ const ARC_INPUT = /* glsl */ `
   float widthNow() {
     float shown = min(aState.y, 1.0);
     float hot = max(aState.y - 1.0, 0.0);
-    return uGlobe.z * aShape.z * mix(0.5, 1.0, shown) * (1.0 + 0.35 * hot);
+    return uGlobe.y * aShape.z * mix(0.6, 1.0, shown) * (1.0 + 0.5 * hot);
   }
-  float casingNow() {
-    return clamp(aShape.z * 0.42, 0.6, 1.9) * smoothstep(0.1, 0.6, aState.y);
-  }
+  /** A dark edge keeps the line apart from land and from other lines. */
+  float edgeNow() { return 0.9 * smoothstep(0.1, 0.6, aState.y); }
 `;
 
-const ribbonMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
+const lineMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
   material(
     uniforms,
     /* glsl */ `
       out float vAcross;
       out vec2 vEnds;
       out float vAlong;
-      out float vSheen;
+      out float vStrength;
       out vec3 vPoint;
-      flat out vec4 vLine;    // half width, casing, white rim, dash period
-      flat out vec4 vColor;   // colour, strength
-      flat out vec2 vDirection;
+      flat out vec4 vLine;    // half width, edge, white rim, dash period
+      flat out vec4 vColor;   // colour, direction
 
       void main() {
         float presence = aState.x * uGrown;
@@ -253,24 +250,24 @@ const ribbonMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
 
         float rim = 1.7 * smoothstep(1.7, 2.0, aState.y);
         float halfWidth = 0.5 * widthNow();
-        float reach = halfWidth + casingNow() + rim + 1.0 / uPixelRatio;
+        float reach = halfWidth + edgeNow() + rim + 1.0 / uPixelRatio;
         float cap = aCorner.x <= 0.0 ? -1.0 : aCorner.x >= 1.0 ? 1.0 : 0.0;
         vAcross = aCorner.y * reach;
-        // The round ends stop where the pins stand, not behind them.
-        vEnds = halfWidth + casingNow() + vec2(
+        // The round ends stop where the dots are, not behind them.
+        vEnds = halfWidth + edgeNow() + vec2(
           cap < 0.0 ? reach : -distance(here, seenAt(0.0)),
           cap > 0.0 ? reach : -distance(here, seenAt(grown))
         );
         vPoint = p;
-        // Which side of the ribbon catches the light.
-        vSheen = dot(across, normalize(vec2(-0.5, 0.86)));
-
         float period = aColor.w / max(1.0, floor(aColor.w / 0.105 + 0.5));
         vAlong = travel * aColor.w;
-        vLine = vec4(halfWidth, casingNow(), rim, period);
+        vLine = vec4(halfWidth, edgeNow(), rim, period);
         float shown = min(aState.y, 1.0);
-        vColor = vec4(aColor.rgb, mix(0.42, 1.0, shown) * smoothstep(0.0, 0.12, presence));
-        vDirection = vec2(aState.z, shown);
+        vColor = vec4(aColor.rgb, aState.z);
+        // All lines meet at the origin, so they are faint there.
+        float outwards = incoming() ? 1.0 - travel : travel;
+        vStrength = mix(0.3, 1.0, max(smoothstep(0.0, 0.45, outwards), aState.y - 1.0))
+          * mix(0.35, 1.0, shown) * smoothstep(0.0, 0.12, presence);
         gl_Position = presence > 0.0
           ? fromPixels(here + along * cap * reach + across * vAcross)
           : vec4(2.0, 2.0, 2.0, 1.0);
@@ -280,11 +277,10 @@ const ribbonMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
       in float vAcross;
       in vec2 vEnds;
       in float vAlong;
-      in float vSheen;
+      in float vStrength;
       in vec3 vPoint;
       flat in vec4 vLine;
       flat in vec4 vColor;
-      flat in vec2 vDirection;
       out vec4 outColor;
 
       const vec3 SKY = ${glslColor(COLORS.sky)};
@@ -297,7 +293,7 @@ const ribbonMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
         // Distance to the line in the middle, with round ends.
         float beyond = max(0.0, max(vEnds.x, vEnds.y));
         float pixel = length(vec2(dFdx(vAlong), dFdy(vAlong))) * uPixelRatio;
-        if (vDirection.x > 1.5) {
+        if (vColor.a > 1.5) {
           float a = abs(fract(vAlong / vLine.w) - 0.5) * vLine.w / max(pixel, 1e-5);
           float dash = 0.5 * vLine.w / max(pixel, 1e-5) - 0.8 * halfWidth - vLine.y - 1.6;
           beyond = max(beyond, a - max(0.0, dash - halfWidth));
@@ -305,80 +301,66 @@ const ribbonMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
         float d = length(vec2(max(0.0, beyond), vAcross)) - halfWidth;
 
         vec3 color = vColor.rgb;
-        // A strip of light along the upper side makes the ribbon round.
-        float side = vAcross * sign(vSheen) / halfWidth;
-        float sheen = fill(abs(side - 0.4) * halfWidth - 0.2 * halfWidth);
-        color = mix(color, WHITE, 0.45 * sheen * smoothstep(0.1, 0.5, abs(vSheen)) * vDirection.y);
         // The far shoulder of an arc recedes into the sky.
         float far = smoothstep(0.05, 0.75, dot(vPoint, uForward));
         color = mix(color, SKY, 0.5 * far);
 
-        vec3 painted = mix(INK, color, fill(d));
-        // Without a rim its white must not bleed into the edge.
-        painted = mix(painted, WHITE, (1.0 - fill(d - vLine.y)) * min(vLine.z, 1.0));
-        float alpha = fill(d - vLine.y - vLine.z) * vColor.a * uReveal * seen;
-        outColor = vec4(painted * alpha, alpha);
+        vec4 painted = vec4(INK, 1.0) * 0.5 * fill(d - vLine.y);
+        painted = over(painted, WHITE, fill(d - vLine.z) * min(vLine.z, 1.0));
+        painted = over(painted, color, fill(d));
+        outColor = painted * vStrength * uReveal * seen;
       }
     `,
   );
 
-const ballMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
+const sparkMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
   material(
     uniforms,
     /* glsl */ `
       uniform float uFlow;
       out vec2 vLocal;
-      flat out vec4 vBall;    // radius, casing, arrow, strength
+      flat out vec4 vSpark;   // radius, arrow, strength
       flat out vec3 vColor;
 
       void main() {
         float number = floor((aCorner.y + 2.0) / 4.0);
         vec2 corner = vec2(aCorner.x, aCorner.y - 4.0 * number);
-        float group = floor(number / ${BALLS}.0);
-        float ball = number - ${BALLS}.0 * group;
+        float group = floor(number / ${SPARKS}.0);
+        float spark = number - ${SPARKS}.0 * group;
         float len = aColor.w;
         bool wide = len > ${LONG};
         bool arrow = uStatic > 0.5;
 
         // The way includes the pause, so the groups come at even intervals.
         float groups = wide ? 2.0 : 1.0;
-        float way = max(len + ${(BALLS * FOLLOW).toFixed(3)}, groups * ${REST}) + ${REST};
+        float way = max(len + ${(SPARKS * FOLLOW).toFixed(3)}, groups * ${REST}) + ${REST};
         float travel = fract(uFlow * aState.w + aShape.w + 0.5 * group) * way / len
-          - ball * ${FOLLOW} / len;
+          - spark * ${FOLLOW} / len;
         // Not side by side on neighbouring arcs.
         if (arrow) travel = (wide ? 0.3 + 0.38 * group : 0.52) + 0.32 * (aShape.w - 0.5);
 
         float grown = grownTo();
         float ends = min(travel, grown - travel) * len;
         bool shown = aState.z < 1.5 && ends > 0.0
-          && (group < 0.5 || wide) && (ball < 0.5 || (!arrow && aShape.z > 2.6));
+          && (group < 0.5 || wide) && (spark < 0.5 || (!arrow && aShape.z > 1.3));
         vec3 p = at(travel);
         float width = widthNow();
         float size = arrow
-          ? 0.9 * width + 1.6
-          : (0.5 * width + 1.7) * (1.0 - 0.21 * ball);
-        // Balls pop out of one end and into the other.
+          ? 1.1 * width + 2.2
+          : (0.5 * width + 0.9) * (1.0 - 0.18 * spark);
         size *= arrow ? 1.0 : smoothstep(0.0, 0.07, ends);
         size *= smoothstep(0.45, 1.0, aState.y) * smoothstep(0.0, 0.5, aState.x * uGrown);
 
         vec2 along = headingAt(travel);
-        vec2 outward = vec2(-along.y, along.x);
-        vec2 lean = vec2(dot(p, uRight), dot(p, uUp)) + vec2(0.0, 0.25);
-        outward *= clamp(3.0 * dot(outward, lean), -1.0, 1.0);
-        float hop = arrow
-          ? 0.0
-          : abs(sin(PI * travel * len / ${HOP})) * 1.5 * width * smoothstep(2.0, 4.0, width);
-
-        float casing = clamp(0.4 * width, 0.6, 1.8);
-        float reach = size * (arrow ? 1.3 : 1.0) + casing + 1.0;
-        vLocal = corner * reach;
-        vBall = vec4(size, casing, arrow ? 1.0 : 0.0, inSight(p) * uReveal);
-        // White leads. In a crowd the balls take the colour of their arc.
-        vColor = arrow ? WHITE : mix(WHITE, aColor.rgb, ball > 0.5 ? 0.55 : 0.5 - 0.5 * smoothstep(2.4, 3.4, aShape.z));
+        vLocal = corner * (size * (arrow ? 1.3 : 1.0) + 2.0);
+        vSpark = vec4(
+          size, arrow ? 1.0 : 0.0, inSight(p) * uReveal * (1.0 - 0.3 * spark), 0.0
+        );
+        vColor = mix(WHITE, aColor.rgb, arrow ? 0.0 : 0.15 + 0.3 * spark);
         vec2 turned = arrow
           ? along * vLocal.x + vec2(-along.y, along.x) * vLocal.y
           : vLocal;
-        vec2 centre = toPixels(uMatrix * vec4(p, 1.0)) + outward * hop;
+        vec2 centre = toPixels(uMatrix * vec4(p, 1.0));
         gl_Position = shown && size > 0.3
           ? fromPixels(centre + turned)
           : vec4(2.0, 2.0, 2.0, 1.0);
@@ -386,7 +368,7 @@ const ballMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
     `,
     /* glsl */ `
       in vec2 vLocal;
-      flat in vec4 vBall;
+      flat in vec4 vSpark;
       flat in vec3 vColor;
       out vec4 outColor;
 
@@ -399,12 +381,11 @@ const ballMaterial = (uniforms: RawShaderMaterial["uniforms"]) =>
       }
 
       void main() {
-        float d = vBall.z > 0.5
-          ? chevron(vLocal, vBall.x)
-          : length(vLocal) - vBall.x;
-        
-        float alpha = fill(d - vBall.y) * vBall.w;
-        outColor = vec4(mix(INK, vColor, fill(d)) * alpha, alpha);
+        float d = vSpark.y > 0.5
+          ? chevron(vLocal, vSpark.x)
+          : length(vLocal) - vSpark.x;
+        vec4 color = vec4(INK, 1.0) * 0.5 * fill(d - 0.8);
+        outColor = over(color, vColor, fill(d)) * vSpark.z;
       }
     `,
   );

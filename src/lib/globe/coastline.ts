@@ -10,7 +10,7 @@ export type Lines = readonly Float32Array[];
 
 export interface Earth {
   land: Lines;
-  /** Land under ice, and the sea ice around the north pole. */
+  /** Antarctica, Greenland and the islands of the high Arctic. */
   ice: Lines;
   borders: Lines;
 }

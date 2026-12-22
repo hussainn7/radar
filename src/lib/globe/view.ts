@@ -43,7 +43,7 @@ export class View {
   focal = 1;
   /** Apparent radius of the globe. */
   radius = 1;
-  /** Scale of arcs and pins: they grow with the globe, but much less. */
+  /** Scale of arcs and dots: they grow with the globe, but much less. */
   detail = 1;
   distance = DISTANCE;
   readonly eye = vec3(0, 0, DISTANCE);

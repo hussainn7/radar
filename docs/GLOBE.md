@@ -1,8 +1,8 @@
 # Globe
 
 `createGlobe` from `src/lib/globe` implements `GlobeScene` in
-`src/lib/contract.ts`. It draws a bright toy globe in a night sky with Three.js
-on WebGL 2 and makes no requests.
+`src/lib/contract.ts`. It draws the Earth in a night sky with Three.js on WebGL 2
+and makes no requests.
 
 ## What it shows
 
@@ -10,23 +10,22 @@ on WebGL 2 and makes no requests.
   They have the app's colour from `GlobeView.colors`, or a neutral one if the
   app has no entry. With `colors: null` they show the direction: `--outgoing`,
   `--incoming` or `--unknown`.
-- **Direction** is movement: small balls hop along the arc, a white one first,
-  the way the connection was opened. An unknown direction is a dashed arc
-  without balls, because moving ones would claim to know.
-- **Places** are pins. They grow with their connections and have the colour of
+- **Direction** is movement: sparks run along the arc the way the connection was
+  opened. An unknown direction is a dashed arc without sparks, because moving
+  ones would claim to know.
+- **Places** are dots. They grow with their connections and have the colour of
   the most important route there.
-- **Neutral origin**: a laptop with a face, hovering above the north pole. Arcs
-  leave it towards the longitude of their place and fall along that meridian,
-  so they hardly cross. Nothing on the surface marks an origin.
-- **Chosen origin**: a little house on the surface. Arcs are great circles whose
+- **Neutral origin**: a badge with a laptop, above the north pole. Arcs leave it
+  towards the longitude of their place and fall along that meridian, so they
+  hardly cross. Nothing on the surface marks an origin.
+- **Chosen origin**: the same badge on the surface. Arcs are great circles whose
   height grows with distance. The same place as the origin shows a small loop;
   the exact antipode goes over the north pole.
 - **Presence** is applied as given: an arc grows out of the end it comes from,
-  and a pin drops in and bounces. Both are functions of presence alone, so
-  rewinding undoes them exactly. Only emphasis (isolation, selection, hover) and
-  the spacing between arcs ease over time.
-- **Crowds**: from 40 arcs and 36 places on, arcs and pins get smaller. Clouds
-  leave when it is busy and when the camera comes close.
+  and a dot grows while a ring runs out from it. Both are functions of presence
+  alone, so rewinding undoes them exactly. Only emphasis (isolation, selection,
+  hover) and the spacing between arcs ease over time.
+- **Crowds**: from 40 arcs and 36 places on, arcs and dots get smaller.
 
 ## Using it
 
@@ -45,33 +44,32 @@ on WebGL 2 and makes no requests.
 - Idle rotation swings around that side, or goes all the way when the places are
   spread around the globe. It stops while a route is selected or pointed at, and
   resumes five seconds after the last input.
-- On opening, the globe rolls in for 0.9 seconds, then arcs grow and pins drop.
-- Reduced motion: no opening, rotation, glide, drift or balls. Chevrons on the
-  arcs show the direction, and camera moves are cuts with a short fade.
+- On opening, the globe rolls in for 0.9 seconds, then arcs and dots grow.
+- Reduced motion: no opening, rotation, glide or sparks. Chevrons on the arcs
+  show the direction, and camera moves are cuts with a short fade.
 
 ## How it is drawn
 
-At most six draw calls, whatever the number of routes: sky and Earth, borders,
-clouds, arcs, balls, markers. Arc and marker instances are written in place;
+At most five draw calls, whatever the number of routes: sky and Earth, borders,
+arcs, sparks, markers. Arc and marker instances are written in place;
 there is room for 512 routes and the buffers double when more arrive.
 
 The Earth is one full-screen triangle that traces the sphere for every pixel.
 Coasts come from a texture of distances that is computed once at the start, so
-their edges, the raised rim and the shallow water stay crisp at any zoom.
-Borders are thin lines that appear from about 1.5× zoom.
+their edges stay crisp at any zoom. Borders are thin lines that appear from about
+1.1× zoom.
 
 There is no depth buffer and no multisampling. Each shader works out whether the
-Earth hides a point and smooths its own edges. Two formulas exist twice because
-picking runs on the CPU: `arcPoint` and `ARC_GLSL` in `arc.ts`, `pinHead` and
-`PIN_GLSL` in `pin.ts`. Change both.
+Earth hides a point and smooths its own edges. One formula exists twice because
+picking runs on the CPU: `arcPoint` and `ARC_GLSL` in `arc.ts`. Change both.
 
 Frames are drawn only while something moves, and never while the page is hidden.
-When only the rotation, clouds and balls move, there are 30 per second.
+When only the rotation and the sparks move, there are 30 per second.
 
 ## Map data
 
-`src/assets/earth/land-50m.json` (30 KB) is redrawn from the 1:50m land and
-country polygons of [Natural Earth](https://www.naturalearthdata.com/) 4.1.0,
+`src/assets/earth/land-50m.json` (53 KB) holds the 1:50m land and country
+polygons of [Natural Earth](https://www.naturalearthdata.com/) 4.1.0,
 which are in the **public domain**. They come from the `world-atlas` 2.0.2
 package, which is under the ISC licence. To rebuild it:
 
@@ -79,10 +77,9 @@ package, which is under the ISC licence. To rebuild it:
 node src/lib/globe/dev/build-coastline.mjs
 ```
 
-The script rounds the coasts, fills fjords and small lakes, and turns small
-islands into dots of a size one can see. A few straits and isthmuses are kept by
-hand. It is a drawing, not a map to measure on: coasts can be off by half a
-degree. The Arctic sea ice is drawn by hand and is not data.
+The script simplifies the lines by up to 0.06° and leaves out the smallest
+islands and lakes. Nothing is moved or added. Only Antarctica, Greenland and the
+islands of the high Arctic are drawn as ice; sea ice is not shown.
 
 Borders follow Natural Earth, which shows who controls an area in fact. That
 takes a side in disputed areas. To leave them out, remove `BorderLayer` from

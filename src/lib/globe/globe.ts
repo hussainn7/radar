@@ -25,6 +25,7 @@ import {
   latitudeFacing,
 } from "./camera";
 import { busyLongitude } from "./busy";
+import { dotScale } from "./dot";
 import { decodeEarth, distanceField, segments } from "./coastline";
 import { approach, clamp, smoothstep } from "./easing";
 import { HUB_LIFT } from "./arc";
@@ -34,11 +35,9 @@ import { LabelLayer } from "./labels";
 import { ArcLayer } from "./layers/arcs";
 import { createBody } from "./layers/body";
 import { BorderLayer } from "./layers/borders";
-import { CloudLayer } from "./layers/clouds";
-import { hubSize, MarkerLayer } from "./layers/markers";
+import { MarkerLayer, ORIGIN_RADIUS } from "./layers/markers";
 import { FrameUniforms } from "./layers/shared";
-import { arcDistance, segmentDistanceSquared } from "./pick";
-import { pinHead, pinScale, stemOf } from "./pin";
+import { arcDistance } from "./pick";
 import { RouteSet, type RouteSlot } from "./routes";
 import { FrameRecorder } from "./stats";
 import { View, type CameraPose, type Inset, type ScreenPoint } from "./view";
@@ -47,24 +46,20 @@ const CAPACITY = 512;
 const MAX_PIXEL_RATIO = 2;
 const FIELD_WIDTH = 2048;
 const ARC_TOLERANCE = 9;
-const MARKER_TOLERANCE = 4;
+const MARKER_TOLERANCE = 6;
 /** While the globe moves under a resting pointer, look this often. */
 const REPICK_MS = 120;
 /** Longest step after a stall, so that nothing leaps. */
 const MAX_STEP_MS = 100;
-/** Drifting clouds and hopping balls alone get thirty frames a second. */
+/** The slow turn and the sparks alone get thirty frames a second. */
 const CALM_FRAME_MS = 1000 / 30;
 /** How long after a pointer moved the globe keeps its full pace. */
 const ALERT_MS = 1000;
 /** Share of the entrance after which the arcs begin to grow. */
 const ARCS_FOLLOW = 0.6;
 
-/** How long the first pins take to fall and settle. */
+/** How long the first dots take to appear. */
 const ARRIVAL_MS = 700;
-
-/** All clouds up to the first number of routes, none from the second. */
-const CLEAR_SKY_FROM = 30;
-const CLEAR_SKY_AT = 170;
 
 const ORIGIN_LABEL = "Your Mac";
 const ORIGIN_KEY = "\u0000origin";
@@ -98,7 +93,6 @@ class Globe implements GlobeScene {
   private readonly uniforms = new FrameUniforms();
   private readonly field: DataTexture;
   private readonly borders: BorderLayer;
-  private readonly clouds: CloudLayer;
   private readonly arcs: ArcLayer;
   private readonly markers: MarkerLayer;
   private readonly labels: LabelLayer;
@@ -126,13 +120,11 @@ class Globe implements GlobeScene {
   private alertMs = 0;
   private entrance = 0;
   private readonly entrancePose = { ...HOME };
-  private cloudiness = 1;
-  private driftMs = 0;
   private flowMs = 0;
   private flowRate = 0;
   private reveal = 0;
   private grown = 0;
-  /** Like `grown`, but only for the first pins. */
+  /** Like `grown`, but only for the first dots. */
   private arrived = 0;
   private headroom = 1;
   private readonly inset: Inset;
@@ -189,7 +181,6 @@ class Globe implements GlobeScene {
       this.field,
       segments(earth.borders),
     );
-    this.clouds = new CloudLayer(this.uniforms);
     this.arcs = new ArcLayer(this.uniforms, CAPACITY);
     this.markers = new MarkerLayer(this.uniforms, CAPACITY);
     this.set = new RouteSet(this.arcs, this.markers);
@@ -198,7 +189,6 @@ class Globe implements GlobeScene {
     this.scene.add(
       createBody(this.uniforms, this.field),
       this.borders.mesh,
-      this.clouds.mesh,
       ...this.arcs.meshes,
       ...this.markers.meshes,
     );
@@ -346,7 +336,7 @@ class Globe implements GlobeScene {
 
   private release(): void {
     for (const mesh of this.scene.children) {
-      const { geometry, material } = mesh as CloudLayer["mesh"];
+      const { geometry, material } = mesh as BorderLayer["mesh"];
       geometry.dispose();
       material.dispose();
     }
@@ -419,13 +409,7 @@ class Globe implements GlobeScene {
     const flows = !options.frozen && !immediate;
     this.flowRate = approach(this.flowRate, flows ? 1 : 0, 9, ms, 0.02);
     this.flowMs += ms * this.flowRate;
-    this.driftMs += ms * this.flowRate;
-    const cloudy = this.wantedClouds();
-    this.cloudiness = immediate
-      ? cloudy
-      : approach(this.cloudiness, cloudy, 2.5, ms);
-    if (this.cloudiness !== cloudy) calm = true;
-    if (this.flowRate > 0 && (set.flowing || this.cloudiness > 0)) calm = true;
+    if (this.flowRate > 0 && set.flowing) calm = true;
 
     this.entrance = immediate
       ? 1
@@ -472,13 +456,6 @@ class Globe implements GlobeScene {
     return calm ? "calm" : "still";
   }
 
-  /** Fewer clouds the more there is to see, and none from close up. */
-  private wantedClouds(): number {
-    const { size } = this.set.routeTable;
-    const busy = smoothstep(CLEAR_SKY_FROM, CLEAR_SKY_AT, size);
-    return (1 - busy) * (1 - smoothstep(1.5, 2.3, this.rig.pose.zoom));
-  }
-
   private draw(): void {
     if (this.width === 0 || this.height === 0 || this.lost) return;
     this.set.upload();
@@ -486,8 +463,7 @@ class Globe implements GlobeScene {
     this.uniforms.uReveal.value = this.reveal;
     this.arcs.setFlow(this.flowMs, this.options.reducedMotion);
     this.arcs.setGrown(this.grown);
-    this.borders.set(smoothstep(1.5, 2.4, this.rig.pose.zoom));
-    this.clouds.set(this.driftMs, this.cloudiness);
+    this.borders.set(smoothstep(1.1, 1.8, this.rig.pose.zoom));
     this.renderer.render(this.scene, this.camera);
     this.drawLabels();
   }
@@ -610,14 +586,9 @@ class Globe implements GlobeScene {
       const place = set.places[i]!;
       if (set.placeTable.keyAt(i) === null || !set.reachable(place)) continue;
       if (view.facing(place.place) < 0.05) continue;
-      const size = view.detail * pinScale(place.focus);
+      const size = view.detail * dotScale(place.focus);
       view.project(place.place, screen);
-      const tipX = screen.x;
-      const tipY = screen.y;
-      pinHead(view, place.place, stemOf(place.radius) * size, screen);
-      const distance = Math.sqrt(
-        segmentDistanceSquared(x, y, tipX, tipY, screen.x, screen.y),
-      );
+      const distance = Math.hypot(x - screen.x, y - screen.y);
       if (
         distance <= place.radius * size + MARKER_TOLERANCE &&
         distance < nearest
@@ -680,7 +651,7 @@ class Globe implements GlobeScene {
     const { labels, set, data, hovered } = this;
     labels.begin(this.view, this.inset);
     this.labelled.clear();
-    this.keepPinsClear();
+    this.keepDotsClear();
     this.labelOrigin();
     if (data.labels.size > 0) {
       if (data.selectedRouteId !== null) this.labelRoute(data.selectedRouteId);
@@ -706,8 +677,8 @@ class Globe implements GlobeScene {
     if (!text) return;
     labelled.add(slot.placeId);
     const place = this.set.place(slot.placeId)!;
-    const size = view.detail * pinScale(place.focus);
-    pinHead(view, slot.place, stemOf(place.radius) * size, screen);
+    const size = view.detail * dotScale(place.focus);
+    view.project(slot.place, screen);
     this.labels.add(
       slot.placeId,
       text,
@@ -719,15 +690,15 @@ class Globe implements GlobeScene {
     );
   }
 
-  /** Labels go around the pins that matter now. */
-  private keepPinsClear(): void {
+  /** Labels go around the places that matter now. */
+  private keepDotsClear(): void {
     const { set, view, screen } = this;
     for (let i = 0; i < set.placeTable.high; i++) {
       const place = set.places[i]!;
       if (set.placeTable.keyAt(i) === null || place.wantedFocus < 1) continue;
       if (view.facing(place.place) < 0.05) continue;
-      const size = view.detail * pinScale(place.focus);
-      pinHead(view, place.place, stemOf(place.radius) * size, screen);
+      const size = view.detail * dotScale(place.focus);
+      view.project(place.place, screen);
       this.labels.avoid(screen.x, screen.y, place.radius * size + 2);
     }
   }
@@ -741,13 +712,12 @@ class Globe implements GlobeScene {
     point.y = axis.y * height;
     point.z = axis.z * height;
     view.project(point, screen);
-    const size = neutral ? hubSize(view.focal / screen.depth) : 1;
     this.labels.add(
       ORIGIN_KEY,
       ORIGIN_LABEL,
       screen.x,
-      screen.y - (neutral ? 26 : 18) * size,
-      (neutral ? 32 : 26) * size,
+      screen.y,
+      ORIGIN_RADIUS + 5,
       this.started &&
         this.entrance === 1 &&
         (neutral ? !view.hides(point) : view.facing(axis) > 0.14),

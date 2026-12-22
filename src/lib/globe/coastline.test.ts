@@ -36,7 +36,7 @@ describe("the coastline asset", () => {
       expect(lat).toBeCloseTo(0, 4);
     }
     const turns = ends(earth.ice).filter(([lon]) => Math.abs(lon!) > 1);
-    expect(turns.map(([lon]) => Math.abs(lon!))).toEqual([360, 360]);
+    expect(turns.map(([lon]) => Math.abs(lon!))).toEqual([360]);
   });
 
   it("names its source", () => {
@@ -52,7 +52,7 @@ it("cuts lines into short pieces on the sphere", () => {
     const [ax, ay, az, bx, by, bz] = pieces.subarray(i, i + 6);
     expect(Math.hypot(ax!, ay!, az!)).toBeCloseTo(1, 5);
     // A longer chord would run visibly below the surface.
-    expect(Math.hypot(ax! - bx!, ay! - by!, az! - bz!)).toBeLessThan(0.3);
+    expect(Math.hypot(ax! - bx!, ay! - by!, az! - bz!)).toBeLessThan(0.1);
   }
 });
 
@@ -79,9 +79,9 @@ describe("distanceField", () => {
     expect(coast(lat, lon)).toBeLessThan(0);
   });
 
-  it("covers both poles with ice, across the date line", () => {
+  it("has ice at the south pole and water at the north pole", () => {
     for (const lon of [-179.9, -90, 0, 90, 179.9]) {
-      expect(at(89.9, lon)).toBe(255);
+      expect(at(89.9, lon)).toBe(0);
       expect(at(-89.9, lon)).toBe(255);
       expect(at(-89.9, lon, 1)).toBe(255);
     }

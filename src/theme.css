@@ -1,43 +1,43 @@
 /* Shared design tokens. See docs/DESIGN.md. */
 :root {
   /* Night sky and panels */
-  --sky: #17184b;
-  --sky-deep: #0f1038;
-  --panel: #2a2c74;
-  --panel-raised: #383b93;
-  --panel-sunken: #1f2160;
-  --line: #4a4eb0;
-  --ink: #0e0f36;
+  --sky: #0b1020;
+  --sky-deep: #060912;
+  --panel: #131929;
+  --panel-raised: #1f2740;
+  --panel-sunken: #0c111e;
+  --line: #2f3a57;
+  --ink: #05070f;
 
   /* Text */
-  --text: #ffffff;
-  --text-soft: #c9ccf7;
+  --text: #f3f5fa;
+  --text-soft: #a3adc4;
 
-  /* Toy globe */
-  --ocean: #2f8cff;
-  --ocean-shade: #1f6ce0;
-  --ocean-light: #62b2ff;
-  --land: #72dd7c;
-  --land-shade: #45b566;
-  --land-light: #a4f0a0;
-  --ice: #f4fbff;
+  /* Globe */
+  --ocean: #142c50;
+  --ocean-shade: #0b1a33;
+  --ocean-light: #21477a;
+  --land: #3d7266;
+  --land-shade: #24493f;
+  --land-light: #5d9a86;
+  --ice: #b9cad9;
 
   /* Meaning. Used the same everywhere. */
-  --download: #4cd9f5;
-  --upload: #ff9d5c;
-  --outgoing: #4cd9f5;
-  --incoming: #ffb648;
-  --unknown: #a9acd8;
-  --action: #ff6b81;
-  --action-press: #e4506a;
-  --live: #4be38f;
-  --notice: #ffd23f;
+  --download: #5cc8f2;
+  --upload: #f2a65a;
+  --outgoing: #5cc8f2;
+  --incoming: #f0b44c;
+  --unknown: #8d96ab;
+  --action: #ff5c72;
+  --action-press: #e0465d;
+  --live: #3ecf8e;
+  --notice: #f5c542;
 
   /* Shape */
-  --radius-s: 10px;
-  --radius-m: 16px;
-  --radius-l: 24px;
-  --stroke: 3px;
-  --font: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
-  --pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+  --stroke: 1px;
+  --font: system-ui, -apple-system, sans-serif;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

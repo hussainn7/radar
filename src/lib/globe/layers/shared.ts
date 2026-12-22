@@ -16,8 +16,8 @@ export class FrameUniforms {
   readonly uLens = { value: new Vector3() };
   readonly uViewport = { value: new Vector2(1, 1) };
   readonly uPixelRatio = { value: 1 };
-  /** Apparent radius and outline in CSS pixels, and `View.detail`. */
-  readonly uGlobe = { value: new Vector3(1, 1, 1) };
+  /** Apparent radius in CSS pixels, and `View.detail`. */
+  readonly uGlobe = { value: new Vector2(1, 1) };
   /** 0 hides everything drawn on the sphere, 1 shows it. */
   readonly uReveal = { value: 1 };
 
@@ -29,13 +29,9 @@ export class FrameUniforms {
     this.uForward.value.copy(view.forward);
     this.uLens.value.set(view.centreX, view.height - view.centreY, view.focal);
     this.uViewport.value.set(view.width, view.height);
-    this.uGlobe.value.set(view.radius, outlineWidth(view.radius), view.detail);
+    this.uGlobe.value.set(view.radius, view.detail);
   }
 }
-
-/** The ink around the ball. Grows with it, but less. */
-export const outlineWidth = (radius: number): number =>
-  Math.min(9, 5.5 * (radius / 340) ** 0.5);
 
 export const HEADER = /* glsl */ `
 precision highp float;
@@ -51,7 +47,7 @@ uniform vec3 uForward;
 uniform vec3 uLens;
 uniform vec2 uViewport;
 uniform float uPixelRatio;
-uniform vec3 uGlobe;
+uniform vec2 uGlobe;
 uniform float uReveal;
 
 const vec3 INK = ${glslColor(COLORS.ink)};
@@ -74,8 +70,8 @@ vec4 fromPixels(vec2 pixels) {
 }
 
 /**
- * 0 where the Earth or its outline stands between the camera and p, 1 where it
- * does not. The edge is two device pixels wide, so arcs meet it without steps.
+ * 0 where the Earth stands between the camera and p, 1 where it does not. The
+ * edge is two device pixels wide, so arcs meet it without steps.
  */
 float inSight(vec3 p) {
   vec3 ray = p - uEye;
@@ -85,7 +81,6 @@ float inSight(vec3 p) {
   float miss = length(uEye + ray * nearest);
   float soft = 2.0 * nearest / (uLens.z * uPixelRatio);
   float beyond = smoothstep(-0.01, 0.03, reach - nearest);
-  float edge = 1.0 + uGlobe.y / uGlobe.x;
-  return 1.0 - beyond * (1.0 - smoothstep(edge - soft, edge, miss));
+  return 1.0 - beyond * (1.0 - smoothstep(1.0 - soft, 1.0, miss));
 }
 `;
