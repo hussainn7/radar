@@ -1,22 +1,43 @@
+<div align="center">
+
+<img src="docs/images/icon.webp" width="128" alt="">
+
 # Radar
 
-**Where did your Mac connect while you were away?**
+### Your Mac never stops talking. See who’s on the other end.
 
-Radar shows which apps on your Mac are talking to which companies and countries,
-live on a globe. Press **Hands Off**, leave the Mac alone for 60 seconds, then
-watch the replay.
+Radar is a live 3D globe of the apps on your Mac and the companies they talk to.<br>
+Free, open source, and nothing leaves your Mac.
 
-![Radar with demo data](docs/images/radar.webp)
+[Try it](#quick-start) · [Hands Off](#hands-off) ·
+[What it can see](#what-radar-can-and-cannot-see) · [Privacy](docs/PRIVACY.md)
 
-- **Easy to read.** "20 apps are talking to 9 companies in 4 countries." With the
-  real icons of your apps and the logos of the companies.
+<img src="docs/images/demo.webp" alt="Pressing Hands Off, the minute that follows, its recap and the replay in reverse, with demo data">
+
+</div>
+
+## Why you will want to look
+
+- **“6 apps are talking to 6 companies in 10 countries.”** One sentence that is
+  always up to date, with the real icons of your apps and the logos of the
+  companies behind the addresses.
+- **Hands Off.** Leave the Mac alone for 60 seconds. Then watch where it
+  connected without you, squeezed into five.
+- **Rewind.** Drag the timeline back, and the globe and every number go back with
+  it.
 - **The numbers that matter.** Speed right now, and how much data went to which
   app, company and country.
-- **Rewindable.** Pause, drag the timeline back, and the globe and every number
-  go back with it.
 - **Private.** No account, no analytics, no network requests, no administrator
-  password, no background service. Nothing leaves your Mac.
+  password, no background service.
 - **Read-only.** Radar looks. It does not block or change anything.
+
+| ![Statistics](docs/images/stats.webp) | ![One app alone](docs/images/one-app.webp) |
+| --- | --- |
+| **Stats.** The totals, the speed, and who got how much. | **One app alone.** Click it, and only its connections stay lit. |
+| ![Privacy mode](docs/images/privacy.webp) | ![Live view](docs/images/live.webp) |
+| **Privacy mode.** Press <kbd>P</kbd> before you share your screen. | **Live.** Every arc is an app talking to a place. |
+
+All pictures show the built-in demo. Its apps and companies are made up.
 
 ## Quick start
 
@@ -37,6 +58,8 @@ There is no published download yet. To build the app or a DMG yourself, see
 [packaging/RELEASING.md](packaging/RELEASING.md).
 
 ## Hands Off
+
+**Where did your Mac connect while you were away?**
 
 1. Press **Hands Off** and let go of the keyboard and mouse.
 2. Radar counts down 60 seconds and keeps watching.
