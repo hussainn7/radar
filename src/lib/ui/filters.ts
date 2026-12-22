@@ -2,6 +2,7 @@ import type {
   AppRow,
   DerivedView,
   DeriveView,
+  EndpointRow,
   Millis,
   RecordStore,
   ViewFilter,
@@ -32,13 +33,26 @@ export interface FilteredView {
   view: DerivedView;
   /** What search, scope and direction leave out, not what isolation dims. */
   hidden: { endpoints: number; connections: number };
-  /** Countries each app of the view is connected to. */
   reach: Reach;
-  /** What the services of macOS are connected to, all of them together. */
-  services: { endpoints: number; countries: number };
 }
 
-export type Reach = ReadonlyMap<string, ReadonlySet<string>>;
+/** What one app, or several together, are connected to outside this Mac. */
+export interface Contacts {
+  endpoints: number;
+  /** Those with the most addresses first. */
+  companies: readonly string[];
+  countries: number;
+}
+
+/** Also has the apps that isolation hides elsewhere. */
+export interface Reach {
+  everyone: Contacts;
+  /** The services of macOS, all of them together. */
+  services: Contacts;
+  apps: ReadonlyMap<string, Contacts>;
+}
+
+export const NOBODY: Contacts = { endpoints: 0, companies: [], countries: 0 };
 
 export function isFiltering(choices: Choices): boolean {
   return (
@@ -78,40 +92,56 @@ export function filteredView(
   return {
     view,
     hidden,
-    reach: reachOf(everyApp.endpoints),
-    services: servicesOf(everyApp),
+    reach: reachOf(everyApp),
   };
 }
 
-function servicesOf({ apps, endpoints }: DerivedView) {
+class Meeting {
+  readonly #endpoints = new Set<string>();
+  readonly #companies = new Map<string, number>();
+  readonly #countries = new Set<string>();
+
+  add({ endpointId, connections, place }: EndpointRow): void {
+    this.#endpoints.add(endpointId);
+    const company = connections[0]?.company;
+    if (company) {
+      this.#companies.set(company, (this.#companies.get(company) ?? 0) + 1);
+    }
+    if (place?.countryCode) this.#countries.add(place.countryCode);
+  }
+
+  sum(): Contacts {
+    const companies = [...this.#companies].sort(
+      ([a, more], [b, less]) => less - more || (a < b ? -1 : 1),
+    );
+    return {
+      endpoints: this.#endpoints.size,
+      companies: companies.map(([name]) => name),
+      countries: this.#countries.size,
+    };
+  }
+}
+
+function reachOf({ apps, endpoints }: DerivedView): Reach {
   const services = new Set(
     apps.filter(({ app }) => isService(app)).map(({ app }) => app.id),
   );
-  const distinct = new Set<string>();
-  const countries = new Set<string>();
-  for (const { appId, endpointId, scope, place } of endpoints) {
-    if (scope === "loopback" || !services.has(appId)) continue;
-    distinct.add(endpointId);
-    if (place?.countryCode) countries.add(place.countryCode);
+  const everyone = new Meeting();
+  const together = new Meeting();
+  const each = new Map<string, Meeting>();
+  for (const row of endpoints) {
+    if (row.scope === "loopback") continue;
+    everyone.add(row);
+    if (services.has(row.appId)) together.add(row);
+    let own = each.get(row.appId);
+    if (!own) each.set(row.appId, (own = new Meeting()));
+    own.add(row);
   }
-  return { endpoints: distinct.size, countries: countries.size };
-}
-
-function reachOf(endpoints: DerivedView["endpoints"]): Reach {
-  const reach = new Map<string, Set<string>>();
-  for (const { appId, place } of endpoints) {
-    if (!place?.countryCode) continue;
-    let countries = reach.get(appId);
-    if (!countries) reach.set(appId, (countries = new Set()));
-    countries.add(place.countryCode);
-  }
-  return reach;
-}
-
-/** Countries of one app, or of all of them together. */
-export function countriesOf(reach: Reach, appId: string | null): number {
-  if (appId !== null) return reach.get(appId)?.size ?? 0;
-  return new Set([...reach.values()].flatMap((codes) => [...codes])).size;
+  return {
+    everyone: everyone.sum(),
+    services: together.sum(),
+    apps: new Map([...each].map(([id, meeting]) => [id, meeting.sum()])),
+  };
 }
 
 /** Narrows a view of all apps to endpoints that have no place. */

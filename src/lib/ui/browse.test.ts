@@ -92,7 +92,7 @@ describe("isolation", () => {
       connections: [{ ...quill!, ended }],
     });
     setup.host.advance(120);
-    expect(row(/Quill, No outside connections seen/)).toBeTruthy();
+    expect(row(/Quill, No outside connections at this moment/)).toBeTruthy();
     expect(text()).toContain("No connections seen at this moment");
   });
 
@@ -108,6 +108,47 @@ describe("isolation", () => {
     expect(rows[1]?.getAttribute("aria-setsize")).toBe("10000");
     await user.keyboard("{End}");
     expect(document.activeElement?.getAttribute("aria-posinset")).toBe("10000");
+  });
+});
+
+describe("companies", () => {
+  const cloudy = () => [
+    connection({ remoteIp: "203.0.113.7", company: "Google" }),
+    connection({ remoteIp: "203.0.113.8", company: "Google" }),
+    connection({ remoteIp: "203.0.113.9", company: "Otter Networks" }),
+    connection({ remoteIp: "203.0.113.10", company: "Marmot Cloud" }),
+    connection({ appId: QUILL, remoteIp: "203.0.113.11" }),
+  ];
+
+  it("are named in the headline and the list, the largest first", async () => {
+    await showing(cloudy());
+    expect(text()).toContain("2 apps are talking to 3 companies in 1 country");
+    const harbor = row(/^Harbor, Google, Marmot Cloud \+1, 4 addresses$/);
+    expect(harbor.textContent).toContain("Google, Marmot Cloud +1");
+    expect(row(/^Quill, 1 address in 1 country$/)).toBeTruthy();
+  });
+
+  it("have a logo where there is one, and an initial otherwise", async () => {
+    const { host } = await showing(cloudy());
+    await user.click(row(/^Harbor/));
+    host.advance(16);
+    const google = row(/^203\.0\.113\.7, Google, Leinster, Ireland/);
+    expect(google.querySelector(".mark svg")).not.toBeNull();
+    const otter = row(/^203\.0\.113\.9, Otter Networks/);
+    expect(otter.querySelector(".letter")?.textContent?.trim()).toBe("O");
+  });
+
+  it("are found by the search and explained by the inspector", async () => {
+    const { host } = await showing(cloudy());
+    await user.type(screen.getByRole("textbox", { name: "Search" }), "otter");
+    host.advance(16);
+    expect(text()).toContain("4 addresses hidden by your filter");
+    await user.click(row(/^Harbor, Otter Networks/));
+    host.advance(16);
+    await user.click(row(/^203\.0\.113\.9/));
+    host.advance(16);
+    expect(fact("Company")).toContain("Otter Networks");
+    expect(fact("Company")).toContain("may host the service of someone else");
   });
 });
 
@@ -257,7 +298,7 @@ describe("filters", () => {
       "Someone called in",
     );
     host.advance(16);
-    expect(row(/Harbor, 1 address · 1 country/)).toBeTruthy();
+    expect(row(/Harbor, 1 address in 1 country/)).toBeTruthy();
     expect(text()).toContain("2 addresses hidden by your filter");
 
     // Closing the filters removes them: none works out of sight.
@@ -390,7 +431,7 @@ describe("states", () => {
       show(none, [
         connection({ remoteIp: "::1", scope: "loopback", placeId: null }),
       ]),
-    ).toContain("No outside connections seen");
+    ).toContain("No outside connections at this moment");
     expect(show({ phase: { phase: "stalled" } }, two())).toContain(
       "No new data",
     );
@@ -475,7 +516,7 @@ describe("states", () => {
       }),
     });
     const trigger = screen.getByRole("button", {
-      name: "We know the app behind 94% of connections",
+      name: "App known for 94% of connections",
     });
     await user.click(trigger);
     expect(text()).toContain(
@@ -590,6 +631,7 @@ describe("colours", () => {
     tile.style.color = colors.get(HARBOR)!;
     expect(tile.style.background).toBe(tile.style.color);
 
+    await user.click(screen.getByRole("button", { name: "Filters" }));
     await user.click(screen.getByRole("radio", { name: "Direction" }));
     host.advance(16);
     expect(globe.view!.colors).toBeNull();
@@ -650,7 +692,7 @@ describe("the services of macOS", () => {
     setup.host.advance(120);
     return setup;
   };
-  const heading = () => row(/3 macOS services, 2 addresses · 1 country/);
+  const heading = () => row(/3 macOS services, 2 addresses in 1 country/);
 
   it("are one row below the apps people know, and count all the same", async () => {
     const { globe } = await crowd();
@@ -683,7 +725,7 @@ describe("the services of macOS", () => {
     const { host } = await crowd();
     await user.type(screen.getByLabelText("Search"), "chimed");
     host.advance(120);
-    expect(row(/^Clock sync, 1 address · 1 country · chimed$/)).toBeTruthy();
+    expect(row(/^Clock sync, 1 address in 1 country, chimed$/)).toBeTruthy();
     expect(screen.queryByRole("treeitem", { name: /services/ })).toBeNull();
   });
 });

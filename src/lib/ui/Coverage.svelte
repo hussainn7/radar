@@ -7,6 +7,8 @@
 
   let { session }: { session: Session } = $props();
 
+  const FULL = 0.95;
+
   let wrapper: HTMLElement | undefined = $state();
   let trigger: HTMLElement | undefined = $state();
   /** A click also focuses, and closing gives focus back: neither may open. */
@@ -14,11 +16,15 @@
 
   const status = $derived(session.status);
   const capabilities = $derived(status?.capabilities ?? null);
-  const summary = $derived(
-    status && status.activeConnections > 0
-      ? `We know the app behind ${formatShare(status.attributedConnections, status.activeConnections)} of connections`
-      : "What Radar can see",
-  );
+  /** Worth a word in the bar only when a part of the picture is missing. */
+  const summary = $derived.by(() => {
+    const title = "What Radar can see";
+    if (!status || status.activeConnections === 0) return title;
+    const { attributedConnections: known, activeConnections: all } = status;
+    return known / all < FULL
+      ? `App known for ${formatShare(known, all)} of connections`
+      : title;
+  });
   const facts = $derived(
     capabilities
       ? ([

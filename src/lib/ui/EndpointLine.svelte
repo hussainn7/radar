@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { EndpointRow } from "../contract";
   import Arrow from "./Arrow.svelte";
+  import Mark from "../logos/Mark.svelte";
   import Glyph from "./Glyph.svelte";
   import type { Session } from "./session.svelte";
   import { trafficKind, unmappedReason } from "./wording";
@@ -10,6 +11,7 @@
 
   const { place, scope, connections } = $derived(endpoint);
   const first = $derived(connections[0]);
+  const company = $derived(first?.company ?? null);
   const code = $derived(place?.countryCode ?? null);
   const flag = $derived(code === null ? null : session.names.flag(code));
   const where = $derived(
@@ -17,9 +19,13 @@
       ? session.names.place(place)
       : unmappedReason(scope, session.status?.geo),
   );
+  const title = $derived(
+    company === null ? where : session.names.company(company),
+  );
   const details = $derived.by(() => {
     const parts = [session.names.endpoint(endpoint.endpointId)];
-    if (first) parts.unshift(trafficKind(first));
+    if (company !== null) parts.unshift(flag ? `${flag} ${where}` : where);
+    else if (first) parts.unshift(trafficKind(first));
     if (connections.length > 1) parts.push(`${connections.length} times`);
     return parts.join(" · ");
   });
@@ -29,10 +35,16 @@
 </script>
 
 <span class="line">
-  <span class="flag">
-    {#if flag}{flag}{:else}<Glyph name={place ? "unknown" : glyph} />{/if}
+  <span class="who">
+    {#if company !== null}
+      <Mark picture={session.companyPicture(company)} size={24} />
+    {:else if flag}
+      {flag}
+    {:else}
+      <Glyph name={place ? "unknown" : glyph} />
+    {/if}
   </span>
-  <span class="where">{where}</span>
+  <span class="title">{title}</span>
   <Arrow direction={first?.direction ?? "unknown"} />
   <span class="details">{details}</span>
 </span>
@@ -48,7 +60,7 @@
     line-height: 1.3;
   }
 
-  .flag {
+  .who {
     grid-row: 1 / -1;
     justify-self: center;
     color: var(--text-soft);
@@ -56,14 +68,14 @@
     line-height: 1;
   }
 
-  .where,
+  .title,
   .details {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .where {
+  .title {
     font-weight: 550;
   }
 

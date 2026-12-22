@@ -1,6 +1,7 @@
 import { fireEvent, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
+import { companyLogo } from "../logos";
 import {
   APPS,
   HARBOR,
@@ -34,6 +35,9 @@ const SECRETS = [
   "203.0.113.7",
   "2001:db8::42",
   "192.168.1.9",
+  // Known for a logo as well as for a name.
+  "Google",
+  "Marmot Cloud",
   "/Users/someone",
   "51.5",
   "Ireland",
@@ -42,12 +46,16 @@ const SECRETS = [
   ICON,
 ];
 
+const mark = companyLogo("Google");
+const logo = mark!.layers[0]![1];
+
 function expectNothing({ globe }: Setup) {
   const html = document.documentElement.outerHTML + document.title;
   for (const secret of SECRETS) expect(html).not.toContain(secret);
   for (const input of document.querySelectorAll("input")) {
     for (const secret of SECRETS) expect(input.value).not.toContain(secret);
   }
+  expect(html).not.toContain(logo);
   expect(globe.view?.labels.size).toBe(0);
   expect(globe.view?.origin).toEqual({ kind: "neutral" });
 }
@@ -71,9 +79,14 @@ it("leaves no name, address or place in the document", async () => {
       ...APPS.filter(({ id }) => id !== HARBOR),
     ],
     connections: [
-      connection({ remoteIp: "203.0.113.7" }),
+      connection({ remoteIp: "203.0.113.7", company: "Google" }),
       connection({ remoteIp: "192.168.1.9", scope: "private", placeId: null }),
-      connection({ appId: QUILL, remoteIp: "2001:db8::42", placeId: "jp" }),
+      connection({
+        appId: QUILL,
+        remoteIp: "2001:db8::42",
+        placeId: "jp",
+        company: "Marmot Cloud",
+      }),
     ],
     status: status({
       geo: { kind: "failed", reason: "/Users/someone/places.mmdb is damaged" },
@@ -87,6 +100,8 @@ it("leaves no name, address or place in the document", async () => {
   await user.click(row(/Harbor/));
   await user.click(screen.getByRole("button", { name: "Settings" }));
   expect(document.body.outerHTML).toContain("Harbor");
+  expect(document.body.outerHTML).toContain("Google");
+  expect(document.body.outerHTML).toContain(logo);
   expect(row(/Harbor/).textContent).toContain("harbord");
 
   await user.click(screen.getByRole("button", { name: "Privacy" }));
@@ -95,9 +110,9 @@ it("leaves no name, address or place in the document", async () => {
   expect(text()).toContain("Hidden in privacy mode.");
 
   // Aliases stay the same from place to place.
-  const isolated = row(/^App \d+, 2 addresses/);
+  const isolated = row(/^App \d+, Company \d+, 2 addresses/);
   const alias = isolated.textContent?.match(/App \d+/)?.[0] ?? "";
-  await user.click(row(/^Address \d+, Country \d+/));
+  await user.click(row(/^Address \d+, Company \d+, Country \d+/));
   again.host.advance(16);
   expectNothing(again);
   expect(screen.getByRole("complementary").textContent).toContain(alias);

@@ -29,16 +29,16 @@
   const soFar = $derived.by(() => {
     void session.revision;
     if (!run) return null;
-    const { all, countries } = trackRecap(session.store, {
+    const { all, companies } = trackRecap(session.store, {
       startedAt: run.startedAt,
       endedAt: session.now,
     });
-    return { addresses: all.length, countries: countries.length };
+    return { addresses: all.length, companies: companies.length };
   });
 </script>
 
 <section class="panel" aria-label="Hands Off" tabindex="-1" {@attach layer()}>
-  <h2><Hand /> Hands off!</h2>
+  <h2><Hand /> Hands off</h2>
   <div class="dial">
     <svg viewBox="0 0 220 220" aria-hidden="true">
       <circle cx="110" cy="110" r={RADIUS} />
@@ -71,8 +71,8 @@
         label={soFar.addresses === 1 ? "address so far" : "addresses so far"}
       />
       <Tally
-        value={formatNumber(soFar.countries)}
-        label={soFar.countries === 1 ? "country so far" : "countries so far"}
+        value={formatNumber(soFar.companies)}
+        label={soFar.companies === 1 ? "company so far" : "companies so far"}
       />
     </div>
   {/if}

@@ -1,6 +1,7 @@
 <!-- @component The exact facts about one connection, and how well each is known. -->
 <script lang="ts">
   import type { ConnectionRecord } from "../ipc/generated/ConnectionRecord";
+  import Mark from "../logos/Mark.svelte";
   import Arrow from "./Arrow.svelte";
   import type { Session } from "./session.svelte";
   import {
@@ -32,6 +33,19 @@
 </script>
 
 <dl class="selectable">
+  {#if record.company}
+    <dt>Company</dt>
+    <dd>
+      <span class="company">
+        <Mark picture={session.companyPicture(record.company)} size={20} />
+        {names.company(record.company)}
+      </span>
+      <small>
+        Runs the network of this address. It may host the service of someone
+        else.
+      </small>
+    </dd>
+  {/if}
   <dt>Address</dt>
   <dd>{names.remote(record)}</dd>
   <dt>Where</dt>
@@ -85,6 +99,12 @@
   dd {
     font-weight: 550;
     overflow-wrap: anywhere;
+  }
+
+  .company {
+    display: flex;
+    gap: 7px;
+    align-items: center;
   }
 
   small {

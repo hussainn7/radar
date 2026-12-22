@@ -2,7 +2,8 @@
   import type { Direction } from "../ipc/generated/Direction";
   import type { ScopeChoice } from "./filters";
   import Glyph from "./Glyph.svelte";
-  import type { Session } from "./session.svelte";
+  import Segmented from "./Segmented.svelte";
+  import type { ColorBy, Session } from "./session.svelte";
 
   interface Props {
     session: Session;
@@ -23,6 +24,10 @@
     ["outgoing", "Your Mac called out"],
     ["incoming", "Someone called in"],
     ["unknown", "Who called is unknown"],
+  ];
+  const COLOR_BY: ReadonlyArray<readonly [ColorBy, string]> = [
+    ["app", "App"],
+    ["direction", "Direction"],
   ];
   const narrowed = $derived(
     session.scope !== "all" || session.direction !== null,
@@ -61,10 +66,10 @@
         value={session.query}
         placeholder={session.privacy
           ? "Off while hidden"
-          : "Find an app or place"}
+          : "Find an app, company or place"}
         aria-label="Search"
         aria-keyshortcuts="/"
-        title="App, program, address, port or place (/)"
+        title="App, company, place, address, port or program (/)"
         autocomplete="off"
         autocorrect="off"
         spellcheck="false"
@@ -106,6 +111,15 @@
           <option {value}>{text}</option>
         {/each}
       </select>
+      <div class="colors">
+        <span>Colour by</span>
+        <Segmented
+          label="Colour by"
+          options={COLOR_BY}
+          value={session.colorBy}
+          onchange={(value) => (session.colorBy = value)}
+        />
+      </div>
     </div>
   {/if}
 </search>
@@ -148,6 +162,15 @@
   select {
     appearance: none;
     font-weight: 550;
+  }
+
+  .colors {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 2px;
+    color: var(--text-soft);
+    font-size: 12px;
   }
 
   option {

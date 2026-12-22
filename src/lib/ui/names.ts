@@ -46,6 +46,9 @@ export function createAliases(): Aliases {
   };
 }
 
+/** How many companies are named where there is room for one line. */
+const NAMED = 2;
+
 /**
  * The only way for a component to turn an app, address or place into text.
  * With `concealed` set, nothing it returns identifies any of them.
@@ -136,6 +139,13 @@ export class Names implements NameBook {
   /** Text from the native side that may quote a path, address or name. */
   detail(text: string): string {
     return this.concealed ? "Hidden in privacy mode." : text;
+  }
+
+  /** The first of several companies, and how many more there are. */
+  companies(names: readonly string[]): string {
+    const first = names.slice(0, NAMED).map((name) => this.company(name));
+    const more = names.length - first.length;
+    return first.join(", ") + (more > 0 ? ` +${more}` : "");
   }
 
   /** An engine sentence that may name apps. */

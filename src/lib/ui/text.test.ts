@@ -124,10 +124,11 @@ describe("the headline", () => {
   const facts: Facts = {
     phase: "collecting",
     view: { gap: null, totals },
-    countries: 7,
+    contacts: { companies: [], countries: 7 },
     current: true,
     filtering: false,
     app: null,
+    company: (name) => name.toUpperCase(),
   };
   const say = (change: Partial<Facts>) =>
     headline({ ...facts, ...change })
@@ -139,10 +140,12 @@ describe("the headline", () => {
 
   it("is one plain sentence about what is on display", () => {
     expect(say({})).toBe("23 apps are talking to 86 addresses in 7 countries");
-    expect(say({ ...seeing({ apps: 1, endpoints: 1 }), countries: 1 })).toBe(
+    const one = seeing({ apps: 1, endpoints: 1 });
+    expect(say({ ...one, contacts: { companies: [], countries: 1 } })).toBe(
       "1 app is talking to 1 address in 1 country",
     );
-    expect(say({ app: "Harbor", countries: 0 })).toBe(
+    const nowhere = { companies: [], countries: 0 };
+    expect(say({ app: "Harbor", contacts: nowhere })).toBe(
       "Harbor is talking to 86 addresses",
     );
     expect(say({ filtering: true })).toMatch(/^23 matching apps are/);
@@ -151,6 +154,21 @@ describe("the headline", () => {
     );
     expect(say({ ...seeing({ endpoints: 0 }), app: "Harbor" })).toBe(
       "Radar sees no connections of Harbor outside this Mac right now",
+    );
+  });
+
+  it("speaks of companies where they are known", () => {
+    const about = (companies: string[], app: string | null = null) =>
+      say({ app, contacts: { companies, countries: 2 } });
+    expect(about(["a", "b"])).toBe(
+      "23 apps are talking to 2 companies in 2 countries",
+    );
+    expect(about(["a", "b"], "Harbor")).toBe(
+      "Harbor is talking to 2 companies in 2 countries",
+    );
+    // A single one is named, by the name that privacy allows.
+    expect(about(["a"], "Harbor")).toBe(
+      "Harbor is talking to A in 2 countries",
     );
   });
 

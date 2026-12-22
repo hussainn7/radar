@@ -22,13 +22,14 @@ import type { Place } from "../ipc/generated/Place";
 import type { Recap } from "../ipc/generated/Recap";
 import type { Settings } from "../ipc/generated/Settings";
 import type { Status } from "../ipc/generated/Status";
+import { dataByApp } from "../insights/traffic";
 import { companyLogo, demoLogo, programLogo, type Picture } from "../logos";
 import { AppColors } from "../palette";
 import { createPlaybackClock, createRecordStore, deriveView } from "../state";
 import {
-  countriesOf,
   filteredView,
   isFiltering,
+  NOBODY,
   type Choices,
   type Reach,
   type ScopeChoice,
@@ -65,10 +66,8 @@ const ROOMY_PX = 1180;
  */
 export type Stage = "browse" | "running" | "recap" | "replay";
 export type Panel = "settings" | "shortcuts";
-/** What the arcs and bars are coloured by. */
+/** What the arcs are coloured by. */
 export type ColorBy = "app" | "direction";
-/** What the bars of the timeline show. */
-export type Metric = "data" | "connections";
 export type GlobeState = "pending" | "ready" | "noWebgl" | "failed";
 export const SPEEDS = [1, 4, 12] as const;
 
@@ -110,9 +109,14 @@ export class Session {
   starts = $state.raw<readonly Millis[]>([]);
   view = $state.raw<DerivedView>(NOTHING);
   apps = $state.raw<readonly AppRow[]>([]);
-  /** Countries by app. Also has the apps that isolation hides elsewhere. */
-  reach = $state.raw<Reach>(new Map());
-  services = $state.raw({ endpoints: 0, countries: 0 });
+  /** Who the apps of the view are connected to. */
+  reach = $state.raw<Reach>({
+    everyone: NOBODY,
+    services: NOBODY,
+    apps: new Map(),
+  });
+  /** Bytes by app, as far as they are remembered. Empty if none is counted. */
+  data = $state.raw<ReadonlyMap<string, number>>(new Map());
   /** Whether the services of macOS are listed one by one. */
   servicesOpen = $state(false);
   hidden = $state.raw({ endpoints: 0, connections: 0 });
@@ -148,7 +152,6 @@ export class Session {
   privacy = $state(false);
   speed = $state<number>(4);
   colorBy = $state<ColorBy>("app");
-  metric = $state<Metric>("data");
   windowWidth = $state(0);
   /** `null` leaves it to the width of the window. */
   insightsChoice = $state<boolean | null>(null);
@@ -180,14 +183,18 @@ export class Session {
     this.colorBy === "app" ? this.#appColors() : null,
   );
   readonly headline = $derived.by(() => {
-    const { isolated, view } = this;
+    const { isolated, view, reach } = this;
     return headline({
       phase: this.connectError === null ? this.phase : "failed",
       view,
-      countries: countriesOf(this.reach, isolated),
+      contacts:
+        isolated === null
+          ? reach.everyone
+          : (reach.apps.get(isolated) ?? NOBODY),
       current: this.clockMode === "live" && this.phase === "collecting",
       filtering: this.filtering && this.stage === "browse",
       app: isolated === null ? null : this.names.app(isolated),
+      company: (name) => this.names.company(name),
     });
   });
   readonly filtering = $derived(isFiltering(this.#choices()));
@@ -352,7 +359,7 @@ export class Session {
     this.#dirty = false;
     this.#viewRevision = this.store.revision;
     this.#viewedAt = hostMs;
-    const { view, hidden, reach, services } = filteredView(
+    const { view, hidden, reach } = filteredView(
       deriveView,
       this.store,
       at,
@@ -360,7 +367,7 @@ export class Session {
     );
     this.view = view;
     this.reach = reach;
-    this.services = services;
+    this.data = dataByApp(this.store, at, null);
     this.playhead = at;
     if (
       hidden.endpoints !== this.hidden.endpoints ||
@@ -370,6 +377,10 @@ export class Session {
     }
     this.#orderApps(view.apps, hostMs);
   }
+
+  /** What the list is sorted by: data, or addresses if none is counted. */
+  sizeOf = ({ app, endpoints }: AppRow): number =>
+    this.data.size > 0 ? (this.data.get(app.id) ?? 0) : endpoints;
 
   #orderApps(rows: AppRow[], hostMs: number): void {
     // The isolated app keeps its row while it has nothing open, so there is
@@ -389,6 +400,7 @@ export class Session {
         this.apps.map((row) => row.app.id),
         rows,
         hostMs < this.#heldUntil ? "held" : exact ? "exact" : "calm",
+        this.sizeOf,
       ),
     );
     // Grouped services share the neutral tone of their heading. In colours of

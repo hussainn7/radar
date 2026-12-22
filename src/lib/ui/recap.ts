@@ -8,11 +8,14 @@ export const RECAP_MS = 5000;
 /** Steps of the recap when motion is reduced. */
 export const RECAP_STEPS = 5;
 
-/** When each endpoint and country of the interval was first observed in it. */
+/** When each endpoint, country and company was first observed in the interval. */
 export interface RecapTrack {
   all: number[];
   countries: number[];
+  companies: number[];
   apps: ReadonlyMap<string, number[]>;
+  /** Companies of each app. Those with the most addresses first. */
+  companiesOf: ReadonlyMap<string, readonly string[]>;
 }
 
 export interface RankedApp {
@@ -27,7 +30,9 @@ export function trackRecap(
   { startedAt, endedAt }: Pick<Recap, "startedAt" | "endedAt">,
 ): RecapTrack {
   const countries = new Map<string, number>();
+  const companies = new Map<string, number>();
   const all = new Map<string, number>();
+  const addresses = new Map<string, Map<string, Set<string>>>();
   const apps = new Map<string, Map<string, number>>();
   for (const record of store.records.values()) {
     const last = record.ended ? record.ended.lastSeen : store.now;
@@ -38,6 +43,15 @@ export function trackRecap(
     if (!app) apps.set(record.appId, (app = new Map()));
     keepEarliest(app, record.endpointId, at);
     keepEarliest(all, record.endpointId, at);
+    const { company } = record;
+    if (company) {
+      keepEarliest(companies, company, at);
+      let own = addresses.get(record.appId);
+      if (!own) addresses.set(record.appId, (own = new Map()));
+      let known = own.get(company);
+      if (!known) own.set(company, (known = new Set()));
+      known.add(record.endpointId);
+    }
     const place = record.placeId && store.places.get(record.placeId);
     if (place && place.countryCode) {
       keepEarliest(countries, place.countryCode, at);
@@ -46,8 +60,18 @@ export function trackRecap(
   return {
     all: sorted(all),
     countries: sorted(countries),
+    companies: sorted(companies),
     apps: new Map([...apps].map(([id, times]) => [id, sorted(times)])),
+    companiesOf: new Map(
+      [...addresses].map(([id, own]) => [id, mostFirst(own)]),
+    ),
   };
+}
+
+function mostFirst(companies: Map<string, Set<string>>): string[] {
+  return [...companies]
+    .sort(([a, x], [b, y]) => y.size - x.size || (a < b ? -1 : 1))
+    .map(([name]) => name);
 }
 
 function keepEarliest(times: Map<string, number>, id: string, at: number) {
@@ -88,10 +112,13 @@ export function totalsAt(
   recap: Recap,
   track: RecapTrack,
   at: Millis,
-): { endpoints: number; countries: number } {
+): { endpoints: number; countries: number; companies: number } {
   const { endpoints, countries } = recap;
-  if (at >= recap.endedAt) return { endpoints, countries };
+  // The engine leaves companies to the interface.
+  const companies = countUpTo(track.companies, at);
+  if (at >= recap.endedAt) return { endpoints, countries, companies };
   return {
+    companies,
     endpoints: Math.min(endpoints, countUpTo(track.all, at)),
     countries: Math.min(countries, countUpTo(track.countries, at)),
   };

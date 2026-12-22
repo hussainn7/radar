@@ -74,9 +74,15 @@
   }
 
   function details(app: RecapApp): string {
-    const fresh = app.newEndpoints;
-    const parts = [fresh > 0 ? `${formatNumber(fresh)} new` : "Nothing new"];
-    if (app.countries > 0) parts.push(formatCount(app.countries, "country"));
+    const companies = track.companiesOf.get(app.appId) ?? [];
+    const parts = [
+      companies.length > 0
+        ? session.names.companies(companies)
+        : formatCount(app.countries, "country"),
+    ];
+    if (app.newEndpoints > 0) {
+      parts.unshift(`${formatNumber(app.newEndpoints)} new`);
+    }
     const bytes = app.bytesIn + app.bytesOut;
     if (measured && bytes > 0) parts.push(formatBytes(bytes));
     return parts.join(" · ");
@@ -94,21 +100,19 @@
     {formatTime(recap.endedAt, session.now)}
   </p>
   <h2 tabindex="-1" data-first-focus>
-    {#key totals.endpoints}
-      <span class="number">{formatNumber(totals.endpoints)}</span>
-    {/key}
+    <span class="number">{formatNumber(totals.endpoints)}</span>
     {totals.endpoints === 1 ? "address" : "addresses"}
   </h2>
   <div class="tallies">
+    <Tally
+      value={formatNumber(totals.companies) + (incomplete ? "+" : "")}
+      label={totals.companies === 1 ? "company" : "companies"}
+    />
     <Tally
       value={formatNumber(totals.countries)}
       label={totals.countries === 1 ? "country" : "countries"}
     />
     <!-- Known only for the minute as a whole. -->
-    <Tally
-      value={building ? "…" : formatNumber(recap.newEndpoints)}
-      label="new"
-    />
     <Tally
       value={building
         ? "…"
@@ -153,7 +157,7 @@
     <ConnectionTree
       {session}
       {items}
-      itemHeight={62}
+      itemHeight={58}
       label="Apps by number of addresses"
     >
       {#snippet item({ app, endpoints })}
@@ -214,10 +218,9 @@
 
   .number {
     display: inline-block;
-    font-size: 60px;
-    font-weight: 650;
+    font-size: 52px;
+    font-weight: 600;
     line-height: 1.1;
-    animation: bump 220ms var(--ease);
   }
 
   .tallies {
@@ -279,17 +282,17 @@
   .track {
     overflow: hidden;
     grid-column: 1 / -1;
-    height: 10px;
-    margin: 2px 0 1px;
-    border-radius: 5px;
-    background: var(--panel-sunken);
+    height: 4px;
+    margin: 4px 0 3px;
+    border-radius: 2px;
+    background: var(--panel-raised);
   }
 
   .bar {
     display: flex;
     overflow: hidden;
     height: 100%;
-    border-radius: 5px;
+    border-radius: 2px;
     transition: width var(--slow);
   }
 
@@ -321,11 +324,12 @@
 
   .legend i {
     display: inline-block;
-    width: 18px;
-    height: 8px;
+    width: 16px;
+    height: 4px;
     margin-right: 8px;
-    border-radius: 4px;
+    border-radius: 2px;
     background: var(--text);
+    vertical-align: 2px;
   }
 
   @media (max-height: 760px) {

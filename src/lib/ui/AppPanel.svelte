@@ -1,16 +1,16 @@
 <!-- @component The apps, and at the same time the legend for all colours. -->
 <script lang="ts">
   import type { AppRow } from "../contract";
-  import { NEUTRAL_COLOR } from "../palette";
+  import { appleLogo, type Picture } from "../logos";
   import Mark from "../logos/Mark.svelte";
   import ConnectionTree from "./ConnectionTree.svelte";
   import Filters from "./Filters.svelte";
-  import { formatCount } from "./format";
+  import { NOBODY, type Contacts } from "./filters";
+  import { formatBytes, formatCount } from "./format";
   import Glyph from "./Glyph.svelte";
   import Remarks from "./Remarks.svelte";
-  import Segmented from "./Segmented.svelte";
   import { groupStart } from "./services";
-  import type { ColorBy, Session } from "./session.svelte";
+  import type { Session } from "./session.svelte";
   import StateMessage from "./StateMessage.svelte";
   import type { TreeItem } from "./tree";
   import { directionName } from "./wording";
@@ -22,66 +22,80 @@
 
   let { session, search = $bindable() }: Props = $props();
 
-  const COLOR_BY: ReadonlyArray<readonly [ColorBy, string]> = [
-    ["app", "App"],
-    ["direction", "Direction"],
-  ];
+  const macOS: Picture = appleLogo
+    ? { kind: "logo", logo: appleLogo }
+    : { kind: "letter", text: "m", color: null };
   const DIRECTIONS = ["outgoing", "incoming", "unknown"] as const;
 
-  const most = $derived(
-    Math.max(1, ...session.apps.map(({ endpoints }) => endpoints)),
-  );
+  const most = $derived(Math.max(1, ...session.apps.map(session.sizeOf)));
+
   /** An app, or the heading of the services of macOS. */
   interface Item extends TreeItem {
     title: string;
+    /** Bytes, or `null` if they are not counted. */
+    data: number | null;
     summary: string;
+    /** What the program calls itself, if that is not the title. */
+    technical?: string | null;
     row?: AppRow;
   }
 
   const items = $derived.by(() => {
-    const { apps, names, reach, services, servicesOpen: open } = session;
+    const { apps, names, reach, servicesOpen: open } = session;
     const items = apps.map((row): Item => {
       const { id } = row.app;
-      const countries = reach.get(id)?.size ?? 0;
-      return {
-        row,
-        ...describe(
-          id,
-          names.app(id),
-          { ...row, countries },
-          names.technical(id),
-        ),
-      };
+      const technical = names.technical(id);
+      const contacts = reach.apps.get(id) ?? NOBODY;
+      const said = describe(names.app(id), dataOf([row]), contacts, technical);
+      return { id, row, technical, ...said };
     });
     // A search or filter shows what it found, never the lid over it.
     const start = session.filtering ? null : groupStart(apps);
     if (start === null) return items;
     const title = `${items.length - start} macOS services`;
     const heading: Item = {
-      ...describe("macOS services", title, services),
+      id: "macOS services",
+      ...describe(title, dataOf(apps.slice(start)), reach.services),
       group: { open, toggle: () => (session.servicesOpen = !open) },
     };
     const below = open ? items.slice(start) : [];
     return [...items.slice(0, start), heading, ...below];
   });
 
-  type Count = Record<"endpoints" | "countries", number>;
-
-  function describe(
-    id: string,
-    title: string,
-    count: Count,
-    technical: string | null = null,
-  ) {
-    const summary = [reached(count), technical ?? []].flat().join(" · ");
-    return { id, title, summary, description: `${title}, ${summary}` };
+  function dataOf(rows: readonly AppRow[]): number | null {
+    const { data } = session;
+    if (data.size === 0) return null;
+    return rows.reduce((sum, { app }) => sum + (data.get(app.id) ?? 0), 0);
   }
 
-  function reached({ endpoints, countries }: Count): string {
-    if (endpoints === 0) return "No outside connections seen";
+  function describe(
+    title: string,
+    data: number | null,
+    contacts: Contacts,
+    technical: string | null = null,
+  ) {
+    const summary = whom(contacts);
+    const parts = [title, data ? formatBytes(data) : [], summary];
+    if (contacts.companies.length > 0) {
+      parts.push(formatCount(contacts.endpoints, "address"));
+    }
+    const description = [...parts, technical ?? []].flat().join(", ");
+    // A search may have found it by this name.
+    const found = technical !== null && session.query !== "";
+    return {
+      title,
+      data,
+      summary: found ? `${technical} · ${summary}` : summary,
+      description,
+    };
+  }
+
+  function whom({ endpoints, companies, countries }: Contacts): string {
+    if (endpoints === 0) return "No outside connections at this moment";
+    if (companies.length > 0) return session.names.companies(companies);
     const addresses = formatCount(endpoints, "address");
     return countries > 0
-      ? `${addresses} · ${formatCount(countries, "country")}`
+      ? `${addresses} in ${formatCount(countries, "country")}`
       : addresses;
   }
 
@@ -110,24 +124,33 @@
     <ConnectionTree
       {session}
       {items}
-      itemHeight={58}
+      itemHeight={54}
       label="Apps and the addresses they talk to"
     >
-      {#snippet item({ id, title, summary, row, group })}
+      {#snippet item({ id, title, data, summary, technical, row, group })}
         <span class="app">
-          {#if row}
-            <Mark picture={session.picture(id)} size={30} />
-          {:else}
-            <span class="services" style:background={NEUTRAL_COLOR}>
-              <Glyph name="gear" />
-            </span>
-          {/if}
+          <Mark picture={row ? session.picture(id) : macOS} size={30} />
           <span class="text">
-            <span class="name">{title}</span>
+            <span class="name" title={technical}>{title}</span>
+            {#if group}
+              <span class={["chevron", { open: group.open }]}>
+                <Glyph name="more" />
+              </span>
+            {:else if data !== null}
+              <span
+                class="data"
+                title="Downloaded and uploaded, as far as Radar remembers"
+              >
+                {data > 0 ? formatBytes(data) : "–"}
+              </span>
+            {/if}
             <span class="summary">{summary}</span>
             {#if row}
               <span class="track">
-                <span class="bar" style:width="{(row.endpoints / most) * 100}%">
+                <span
+                  class="bar"
+                  style:width="{(session.sizeOf(row) / most) * 100}%"
+                >
                   {#each parts(row) as { key, size, color } (key)}
                     <i style:flex-grow={size} style:background={color}></i>
                   {/each}
@@ -135,32 +158,18 @@
               </span>
             {/if}
           </span>
-          {#if group}
-            <span class={["chevron", { open: group.open }]}>
-              <Glyph name="more" />
-            </span>
-          {/if}
         </span>
       {/snippet}
     </ConnectionTree>
   {/if}
   <Remarks {session} />
-  <div class="colors">
-    <span class="soft">Colour by</span>
-    <Segmented
-      label="Colour by"
-      options={COLOR_BY}
-      value={session.colorBy}
-      onchange={(value) => (session.colorBy = value)}
-    />
-    {#if session.colorBy === "direction"}
-      <ul>
-        {#each DIRECTIONS as direction (direction)}
-          <li style:--color="var(--{direction})">{directionName(direction)}</li>
-        {/each}
-      </ul>
-    {/if}
-  </div>
+  {#if session.colorBy === "direction"}
+    <ul>
+      {#each DIRECTIONS as direction (direction)}
+        <li style:--color="var(--{direction})">{directionName(direction)}</li>
+      {/each}
+    </ul>
+  {/if}
 </section>
 
 <style>
@@ -185,29 +194,42 @@
   .text {
     display: grid;
     flex: 1;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    align-items: center;
     min-width: 0;
-    line-height: 1.25;
+    line-height: 1.3;
   }
 
-  .name {
+  .name,
+  .summary {
     overflow: hidden;
-    font-size: 15px;
-    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .services {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: var(--radius-s);
-    color: var(--ink);
+  .name {
+    font-weight: 600;
+  }
+
+  .data,
+  .summary {
+    color: var(--text-soft);
+    font-size: 12px;
+  }
+
+  .data {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .summary,
+  .track {
+    grid-column: 1 / -1;
   }
 
   .chevron {
+    display: grid;
+    grid-row: span 2;
     color: var(--text-soft);
     transition: transform var(--quick);
   }
@@ -216,27 +238,23 @@
     transform: rotate(180deg);
   }
 
-  .summary {
-    overflow: hidden;
-    color: var(--text-soft);
-    font-size: 12.5px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .chevron + .summary {
+    grid-column: 1;
   }
 
   .track {
     overflow: hidden;
-    height: 6px;
+    height: 3px;
     margin-top: 4px;
-    border-radius: 3px;
-    background: var(--panel-sunken);
+    border-radius: 2px;
+    background: var(--panel-raised);
   }
 
   .bar {
     display: flex;
     overflow: hidden;
     height: 100%;
-    border-radius: 3px;
+    border-radius: 2px;
     transition: width var(--slow);
   }
 
@@ -244,28 +262,20 @@
     flex: 0 1 0;
   }
 
-  .colors {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-    padding-top: 10px;
-    font-size: 12.5px;
-  }
-
   ul {
-    width: 100%;
+    padding-top: 10px;
     color: var(--text-soft);
+    font-size: 12px;
   }
 
   li::before {
     content: "";
     display: inline-block;
-    width: 18px;
-    height: 6px;
+    width: 16px;
+    height: 3px;
     margin-right: 8px;
-    border-radius: 3px;
+    border-radius: 2px;
     background: var(--color);
-    vertical-align: 2px;
+    vertical-align: 3px;
   }
 </style>

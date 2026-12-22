@@ -81,14 +81,18 @@
   function describeEndpoint(endpoint: EndpointRow): string {
     const { names, status } = session;
     const { place, scope, connections } = endpoint;
+    const company = connections[0]?.company;
     return [
       names.endpoint(endpoint.endpointId),
+      company ? names.company(company) : [],
       place
         ? names.place(place)
         : `${unmappedReason(scope, status?.geo)}, not on the globe`,
       formatCount(connections.length, "connection"),
       directionName(connections[0]?.direction ?? "unknown"),
-    ].join(", ");
+    ]
+      .flat()
+      .join(", ");
   }
 
   function handleKey(event: KeyboardEvent, index: number) {

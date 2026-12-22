@@ -1,16 +1,9 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
   import type { Gap } from "../ipc/generated/Gap";
-  import {
-    formatBytes,
-    formatCount,
-    formatDuration,
-    formatShortTime,
-    formatTime,
-  } from "./format";
+  import { formatShortTime, formatTime } from "./format";
   import Glyph from "./Glyph.svelte";
-  import Segmented from "./Segmented.svelte";
-  import type { Metric, Session } from "./session.svelte";
+  import type { Session } from "./session.svelte";
   import {
     binLoad,
     binStarts,
@@ -26,10 +19,6 @@
 
   let { session }: { session: Session } = $props();
 
-  const METRICS: ReadonlyArray<readonly [Metric, string]> = [
-    ["data", "Data"],
-    ["connections", "New"],
-  ];
   /** Room for one bar, and what is left free of it. */
   const BAR = 10;
   const SPACE = 2;
@@ -59,7 +48,6 @@
 
   /** Without counters there is no data to show, only connections. */
   const counted = $derived(session.status?.capabilities?.byteCounters !== "no");
-  const metric = $derived<Metric>(counted ? session.metric : "connections");
   const step = $derived(
     Math.max(
       session.activity[0]?.durationMs ?? 0,
@@ -67,10 +55,10 @@
     ),
   );
   const isolated = $derived(session.isolated);
-  /** Parts of each bar from the bottom up, in the unit of the metric. */
+  /** Parts of each bar from the bottom up: data, or else new connections. */
   const bins = $derived.by(() => {
     const own = isolated === null ? "" : session.color(isolated);
-    if (metric === "data") {
+    if (counted) {
       return binLoad(session.activity, extent, step, isolated).map(
         ({ start, bytesIn, bytesOut, appBytes }) => ({
           start,
@@ -112,7 +100,7 @@
   const bars = $derived.by(() => {
     const wide = (step / (extent.end - extent.start)) * width;
     // A single connection stays a small bar however quiet the rest is.
-    const top = Math.max(metric === "data" ? 1 : 5, most);
+    const top = Math.max(counted ? 1 : 5, most);
     return bins.flatMap(({ start, parts }) => {
       // The first and the last bin reach over the edges of the chart.
       const at = ((start - extent.start) / step) * wide;
@@ -130,16 +118,10 @@
       });
     });
   });
-  const highest = $derived.by(() => {
-    if (most === 0) return "";
-    const amount =
-      metric === "data" ? formatBytes(most) : formatCount(most, "connection");
-    return `Tallest: ${amount} in ${formatDuration(step)}`;
-  });
   /** Data is kept for a shorter time than connections, and only in memory. */
   const unkept = $derived.by(() => {
     const from = session.activity[0]?.start;
-    if (metric !== "data" || from === undefined || recap) return null;
+    if (!counted || from === undefined || recap) return null;
     const start = Math.max(session.historyStart, extent.start);
     return from - start > step ? { start, end: from } : null;
   });
@@ -336,28 +318,19 @@
 </div>
 
 <div class="key">
-  {#if counted}
-    <Segmented
-      label="Bars show"
-      options={METRICS}
-      value={metric}
-      onchange={(value) => (session.metric = value)}
-    />
-  {/if}
   <ul>
     {#if isolated !== null}
       <li style:--color={session.color(isolated)}>
         {session.names.app(isolated)}
       </li>
       <li style:--color="var(--line)">All others</li>
-    {:else if metric === "data"}
+    {:else if counted}
       <li style:--color="var(--download)">Downloaded</li>
       <li style:--color="var(--upload)">Uploaded</li>
     {:else}
       <li style:--color="var(--live)">New connections</li>
     {/if}
   </ul>
-  <p title={highest}>{highest}</p>
 </div>
 
 <style>
@@ -501,14 +474,13 @@
     display: grid;
     align-content: center;
     gap: 5px;
-    width: 128px;
+    width: 118px;
     color: var(--text-soft);
     font-size: 12px;
     line-height: 1.3;
   }
 
-  li,
-  p {
+  li {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -517,10 +489,10 @@
   li::before {
     content: "";
     display: inline-block;
-    width: 10px;
-    height: 10px;
-    margin-right: 6px;
-    border-radius: 3px;
+    width: 8px;
+    height: 8px;
+    margin-right: 7px;
+    border-radius: 2px;
     background: var(--color);
   }
 </style>

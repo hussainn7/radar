@@ -11,6 +11,7 @@ import {
   row,
   slider,
   start,
+  status,
   text,
 } from "./testing";
 
@@ -121,7 +122,7 @@ describe("the timeline", () => {
     expect(text()).not.toMatch(/\d s ago/);
   });
 
-  it("shows data, or new connections, for everyone or one app", async () => {
+  it("shows data, or new connections if none is counted", async () => {
     const setup = await start();
     const app = { newConnections: 0, openConnections: 1, endpoints: 1 };
     setup.backend.snapshot({
@@ -142,18 +143,34 @@ describe("the timeline", () => {
         bar.style.getPropertyValue("fill"),
       );
     expect(colors()).toEqual(["var(--download)", "var(--upload)"]);
-    expect(text()).toContain("Tallest: 4.0 MB in 5 s");
-
-    await user.click(screen.getByRole("radio", { name: "New" }));
-    expect(colors()).toEqual(["var(--live)"]);
-    expect(text()).toContain("Tallest: 1 connection in 5 s");
-
-    await user.click(screen.getByRole("radio", { name: "Data" }));
     await user.click(row(/Harbor/));
     setup.host.advance(16);
     expect(colors()).toHaveLength(2);
     expect(colors()[1]).toBe("var(--line)");
     expect(text()).toContain("All others");
+
+    setup.backend.snapshot({
+      now: T0 + 60_000,
+      connections: [connection({ firstSeen: T0 + 21_000 })],
+      status: status({
+        capabilities: {
+          source: "lsof",
+          osVersion: "15.6",
+          sampleIntervalMs: 1000,
+          ownProcesses: "yes",
+          otherUsersProcesses: "no",
+          processStartTime: "no",
+          byteCounters: "no",
+          tcp: "yes",
+          udp: "yes",
+          blindSpots: [],
+        },
+      }),
+    });
+    await user.click(row(/Harbor/));
+    setup.host.advance(120);
+    expect(colors()).toEqual(["var(--live)"]);
+    expect(text()).toContain("New connections");
   });
 
   it("shows gaps with their reason and claims nothing inside them", async () => {

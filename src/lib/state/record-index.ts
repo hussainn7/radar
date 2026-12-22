@@ -83,6 +83,7 @@ function sameIdentity(a: ConnectionRecord, b: ConnectionRecord): boolean {
     a.appId === b.appId &&
     a.endpointId === b.endpointId &&
     a.placeId === b.placeId &&
+    a.company === b.company &&
     a.direction === b.direction &&
     a.processName === b.processName &&
     a.remotePort === b.remotePort &&
@@ -132,5 +133,6 @@ function searchText(
     parts.push(`:${record.localPort}`);
   }
   if (place) parts.push(place.label);
+  if (record.company) parts.push(record.company);
   return parts.join("\n").toLowerCase();
 }

@@ -1,5 +1,6 @@
 import type { DerivedView } from "../contract";
 import type { Phase } from "../ipc/generated/Phase";
+import type { Contacts } from "./filters";
 import { formatCount } from "./format";
 import { gapReason } from "./wording";
 
@@ -12,12 +13,13 @@ export interface Facts {
   /** `null` before the first message. */
   phase: Phase["phase"] | null;
   view: Pick<DerivedView, "gap" | "totals">;
-  countries: number;
+  contacts: Pick<Contacts, "companies" | "countries">;
   /** Whether `view` is what was observed a moment ago. */
   current: boolean;
   filtering: boolean;
   /** Name of the only app shown. */
   app: string | null;
+  company: (name: string) => string;
 }
 
 const plain = (text: string): Piece => ({ text });
@@ -25,7 +27,7 @@ const strong = (text: string): Piece => ({ text, strong: true });
 
 /** The state of this Mac in one sentence, about the moment on display. */
 export function headline(facts: Facts): Piece[] {
-  const { phase, view, current, filtering, app } = facts;
+  const { phase, view, current, filtering, app, contacts } = facts;
   if (phase === null || phase === "starting") {
     return [plain("Getting ready to watch")];
   }
@@ -52,10 +54,21 @@ export function headline(facts: Facts): Piece[] {
   const pieces = [
     strong(who),
     plain(` ${verb} talking to `),
-    strong(formatCount(endpoints, "address")),
+    whom(facts, endpoints),
   ];
-  if (facts.countries > 0) {
-    pieces.push(plain(" in "), strong(formatCount(facts.countries, "country")));
+  if (contacts.countries > 0) {
+    const countries = formatCount(contacts.countries, "country");
+    pieces.push(plain(" in "), strong(countries));
   }
   return pieces;
+}
+
+/** Companies mean something to a person. Addresses are what is left. */
+function whom(facts: Facts, endpoints: number): Piece {
+  const { companies } = facts.contacts;
+  const [first] = companies;
+  if (first === undefined) return strong(formatCount(endpoints, "address"));
+  return companies.length === 1 && facts.app !== null
+    ? strong(facts.company(first))
+    : strong(formatCount(companies.length, "company"));
 }

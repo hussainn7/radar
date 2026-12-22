@@ -33,22 +33,37 @@ const counted = (name: string, endpoints: number): AppRow => ({
   outgoing: endpoints,
   unmapped: 0,
 });
+const size = (row: AppRow) => row.endpoints;
 const order = (rows: AppRow[]) => rows.map((row) => row.app.id).join("");
 
 describe("the order of apps", () => {
   const rows = [counted("a", 5), counted("b", 6), counted("c", 9)];
 
   it("changes only for a clear lead, unless it is made exact", () => {
-    expect(order(settleOrder(["a", "b", "c"], rows, "calm"))).toBe("cab");
-    expect(order(settleOrder(["a", "b", "c"], rows, "exact"))).toBe("cba");
-    expect(order(settleOrder(["a", "b", "c"], rows, "held"))).toBe("abc");
+    expect(order(settleOrder(["a", "b", "c"], rows, "calm", size))).toBe("cab");
+    expect(order(settleOrder(["a", "b", "c"], rows, "exact", size))).toBe(
+      "cba",
+    );
+    expect(order(settleOrder(["a", "b", "c"], rows, "held", size))).toBe("abc");
+  });
+
+  it("asks for a lead that fits the size", () => {
+    const [a, b] = [counted("a", 1), counted("b", 1)];
+    const by = (first: number, second: number) =>
+      order(
+        settleOrder(["a", "b"], [a!, b!], "calm", (row) =>
+          row === a ? first : second,
+        ),
+      );
+    expect(by(5_000_000, 5_400_000)).toBe("ab");
+    expect(by(5_000_000, 5_600_000)).toBe("ba");
   });
 
   it("keeps ties and places newcomers", () => {
     const tied = [counted("a", 5), counted("b", 5), counted("d", 7)];
-    expect(order(settleOrder(["b", "a"], tied, "calm"))).toBe("dba");
-    expect(order(settleOrder(["b", "a"], tied, "held"))).toBe("bad");
-    expect(order(settleOrder(["gone", "a"], tied, "exact"))).toBe("dab");
+    expect(order(settleOrder(["b", "a"], tied, "calm", size))).toBe("dba");
+    expect(order(settleOrder(["b", "a"], tied, "held", size))).toBe("bad");
+    expect(order(settleOrder(["gone", "a"], tied, "exact", size))).toBe("dab");
   });
 });
 
@@ -129,10 +144,14 @@ describe("the recap", () => {
     activity: [],
     handsOff: { state: "idle" },
     connections: [
-      connection({ endpointId: "a" }),
+      connection({ endpointId: "a", company: "Marmot" }),
       // Two connections to one endpoint are one endpoint, from the first on.
       connection({ endpointId: "b", firstSeen: at + 20_000, placeId: "jp" }),
-      connection({ endpointId: "b", firstSeen: at + 10_000 }),
+      connection({
+        endpointId: "b",
+        firstSeen: at + 10_000,
+        company: "Otter",
+      }),
       connection({ appId: QUILL, endpointId: "b", firstSeen: at + 30_000 }),
       connection({ endpointId: "local", scope: "loopback" }),
       connection({
@@ -158,6 +177,9 @@ describe("the recap", () => {
     expect(track.apps.get(HARBOR)).toEqual([at, at + 10_000]);
     expect(track.apps.get(QUILL)).toEqual([at + 30_000]);
     expect(track.countries).toEqual([at, at + 20_000]);
+    expect(track.companies).toEqual([at, at + 10_000]);
+    expect(track.companiesOf.get(HARBOR)).toEqual(["Marmot", "Otter"]);
+    expect(track.companiesOf.has(QUILL)).toBe(false);
   });
 
   it("builds up with the playhead", () => {
@@ -166,9 +188,9 @@ describe("the recap", () => {
     expect(counts(0)).toEqual([1]);
     expect(counts(10_000)).toEqual([2]);
     expect(counts(30_000)).toEqual([2, 1]);
-    const start = { endpoints: 1, countries: 1 };
+    const start = { endpoints: 1, countries: 1, companies: 1 };
     expect(totalsAt(recap, track, at)).toEqual(start);
-    const end = { endpoints: 2, countries: 2 };
+    const end = { endpoints: 2, countries: 2, companies: 2 };
     expect(totalsAt(recap, track, at + 60_000)).toEqual(end);
     expect(returningEndpoints(recap.apps[0]!)).toBe(0);
   });
