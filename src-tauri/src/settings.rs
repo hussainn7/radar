@@ -1,6 +1,8 @@
 use radar_protocol::{Origin, Settings};
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::{fs, io};
 
 /// The settings file. A missing or damaged file means defaults.
 pub struct SettingsFile {
@@ -27,7 +29,14 @@ impl SettingsFile {
             fs::create_dir_all(parent)?;
         }
         let temporary = self.path.with_extension("tmp");
-        fs::write(&temporary, serde_json::to_vec_pretty(settings)?)?;
+        // The settings may name the place the user is at.
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        file.write_all(&serde_json::to_vec_pretty(settings)?)?;
         fs::rename(temporary, &self.path)
     }
 }
@@ -48,6 +57,7 @@ pub fn sanitize(mut settings: Settings) -> Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn impossible_origins_fall_back_to_neutral() {
@@ -62,6 +72,25 @@ mod tests {
             });
             assert_eq!(settings.origin, Origin::Neutral);
         }
+    }
+
+    #[test]
+    fn saved_settings_are_private_and_come_back() {
+        let directory = std::env::temp_dir().join(format!("radar-settings-{}", std::process::id()));
+        let file = SettingsFile::new(&directory);
+        let settings = Settings {
+            origin: Origin::Chosen {
+                label: "Home".into(),
+                lat: 1.0,
+                lon: 2.0,
+            },
+            ..Settings::default()
+        };
+        file.save(&settings).unwrap();
+        let mode = fs::metadata(&file.path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        assert_eq!(file.load().origin, settings.origin);
+        fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]
