@@ -1,0 +1,16 @@
+/target
+/target-*
+/node_modules
+/dist
+/src-tauri/gen
+.DS_Store
+*.log
+# Private machine data must never be committed.
+/captures
+/recordings
+/bench-results/private
+*.mmdb
+*.csv.gz
+*.p8
+*.p12
+.env*

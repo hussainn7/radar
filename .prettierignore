@@ -1,0 +1,8 @@
+target*
+dist
+package-lock.json
+src/lib/ipc/generated
+src-tauri/gen
+fixtures
+assets
+*.md

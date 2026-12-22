@@ -1,0 +1,25 @@
+[package]
+name = "radar-core"
+description = "Session engine: reconciliation, history, geolocation and Hands Off. No webview dependency"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+radar-protocol.workspace = true
+maxminddb.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+radar-fixture.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

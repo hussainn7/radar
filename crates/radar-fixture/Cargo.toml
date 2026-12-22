@@ -1,0 +1,18 @@
+[package]
+name = "radar-fixture"
+description = "Deterministic synthetic traffic for the demo mode, tests and benchmarks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+radar-protocol.workspace = true
+
+[dev-dependencies]
+
+[lints]
+workspace = true

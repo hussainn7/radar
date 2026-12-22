@@ -1,0 +1,55 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "src-tauri"]
+# Plain `cargo check` / `cargo test` never build a webview.
+default-members = [
+    "crates/radar-protocol",
+    "crates/radar-core",
+    "crates/radar-fixture",
+    "crates/radar-collector",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+authors = ["Hussain"]
+repository = "https://github.com/hussainn7/radar"
+publish = false
+
+[workspace.dependencies]
+radar-protocol = { path = "crates/radar-protocol" }
+radar-core = { path = "crates/radar-core" }
+radar-fixture = { path = "crates/radar-fixture" }
+radar-collector = { path = "crates/radar-collector" }
+libc = "=0.2.192"
+maxminddb = "=0.34.0"
+proptest = "=1.12.0"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tempfile = "=3.27.0"
+thiserror = "=2.0.21"
+ts-rs = { version = "=12.0.1", default-features = false, features = ["serde-compat"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.dev]
+opt-level = 0
+debug = "line-tables-only"
+incremental = true
+lto = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+strip = "symbols"
