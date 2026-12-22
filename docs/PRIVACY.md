@@ -34,11 +34,12 @@ at most 20,000 in total. It is gone when Radar quits. [T]
 | --- | --- | --- |
 | `settings.json` | After you change a setting | The settings, including the origin of the arcs if you set one |
 | `geo/imported.mmdb` | If you import a database | A copy of that file, until you remove it in Settings |
-| `history/*.jsonl` | **Only if you turn on "Keep history"** | Ended connections: app and where it is installed, process name and ID, addresses, ports, times, bytes, approximate place |
+| `history/*.jsonl` | **Only if you turn on "Keep history"** | Ended connections: app and where it is installed, process name and ID, addresses, ports, times, bytes, company, approximate place |
 
-History files are readable by your user account only, are deleted after the number
-of days you choose (7 at first, 30 at most) and are limited to 64 MB in total.
-"Clear history" deletes them. [T] `crates/radar-verify/tests/history.rs`
+The settings and the history can be read by your user account only. History files
+are deleted after the number of days you choose (7 at first, 30 at most) and are
+limited to 64 MB in total. "Clear history" deletes them, and so does turning
+history off. [T] `crates/radar-verify/tests/history.rs`
 
 They are **not encrypted**. Other programs you run, administrators of this Mac
 and anyone with a backup of it can read them.
