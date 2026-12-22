@@ -1,16 +1,19 @@
 <script lang="ts">
   import "./app.css";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { Backend, CreateGlobe } from "./lib/contract";
   import { createGlobe as createRealGlobe } from "./lib/globe";
   import { createBackend } from "./lib/ipc/backend";
   import AppPanel from "./lib/ui/AppPanel.svelte";
   import Banner from "./lib/ui/Banner.svelte";
   import GlobeStage from "./lib/ui/GlobeStage.svelte";
+  import HandsOffButton from "./lib/ui/HandsOffButton.svelte";
+  import HandsOffRun from "./lib/ui/HandsOffRun.svelte";
   import { browserHost, type Host } from "./lib/ui/host";
   import InsightsPlace from "./lib/ui/InsightsPlace.svelte";
   import Inspector from "./lib/ui/Inspector.svelte";
   import { handleShortcut } from "./lib/ui/keyboard";
+  import Replay from "./lib/ui/Replay.svelte";
   import { Session } from "./lib/ui/session.svelte";
   import SettingsPanel from "./lib/ui/SettingsPanel.svelte";
   import ShortcutsPanel from "./lib/ui/ShortcutsPanel.svelte";
@@ -40,6 +43,8 @@
 
   let search: HTMLInputElement | undefined = $state();
 
+  let handsOffButton: ReturnType<typeof HandsOffButton> | undefined = $state();
+
   const { stage, inspection, selection, roomy } = $derived(session);
   const running = $derived(stage === "running");
   const receded = $derived(running || stage === "recap");
@@ -53,6 +58,21 @@
     // Low enough for the open Stats to cover the globe with all its arcs.
     top: session.stats ? 150 : 96,
     bottom: receded ? 24 : 150,
+  });
+
+  // A run, its recap and the replay form one layer. Whatever had focus in it is
+  // gone at the end, so the keyboard returns to where it began.
+  let inLayer = false;
+  $effect(() => {
+    const leaving = inLayer && stage === "browse";
+    inLayer = stage !== "browse";
+    if (!leaving) return;
+    void tick().then(() => {
+      const { activeElement, body } = document;
+      if (activeElement === null || activeElement === body) {
+        handsOffButton?.focus();
+      }
+    });
   });
 </script>
 
@@ -70,8 +90,15 @@
 
     <div class="middle">
       <div class="column start">
+        {#if running}
+          <HandsOffRun {session} />
+        {/if}
         <div class={["list", { gone: running }]} inert={running}>
-          <AppPanel {session} bind:search />
+          {#if session.recap && session.track}
+            <Replay {session} recap={session.recap} track={session.track} />
+          {:else}
+            <AppPanel {session} bind:search />
+          {/if}
         </div>
       </div>
       <div class="column centre">
@@ -98,6 +125,7 @@
         <Transport {session} />
         <Timeline {session} />
       </div>
+      <HandsOffButton {session} bind:this={handsOffButton} />
     </footer>
   </div>
 
