@@ -140,7 +140,7 @@ retried.
 | No website names or content | Nettop does not report them. |
 
 No socket without an owner was seen, so none is claimed. `TIME_WAIT` connections
-are mostly absent. Paths are missing for a few processes; in that case
+are mostly absent; those that appear are reported as closed. Paths are missing for a few processes; in that case
 `executable` is `None`.
 
 ## Run it again

@@ -327,10 +327,9 @@ fn parse_state(text: &str) -> Option<SocketState> {
         "Listen" => SocketState::Listen,
         "SynSent" | "SynReceived" => SocketState::Connecting,
         "Established" => SocketState::Established,
-        "FinWait1" | "FinWait2" | "CloseWait" | "Closing" | "LastAck" | "TimeWait" => {
-            SocketState::Closing
-        }
-        "Closed" => SocketState::Closed,
+        "FinWait1" | "FinWait2" | "CloseWait" | "Closing" | "LastAck" => SocketState::Closing,
+        // Both sides are done. The system only keeps the address pair reserved.
+        "TimeWait" | "Closed" => SocketState::Closed,
         _ => SocketState::Other,
     })
 }
@@ -522,7 +521,7 @@ pub mod tests {
 
         assert_eq!(parse_state(""), None);
         assert_eq!(parse_state("SynSent"), Some(SocketState::Connecting));
-        assert_eq!(parse_state("TimeWait"), Some(SocketState::Closing));
+        assert_eq!(parse_state("TimeWait"), Some(SocketState::Closed));
         assert_eq!(parse_state("Closed"), Some(SocketState::Closed));
         assert_eq!(parse_state("Unknown"), Some(SocketState::Other));
         assert_eq!(parse_state("listen"), Some(SocketState::Other));
