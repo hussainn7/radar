@@ -94,21 +94,23 @@ build.
 
 ## Measured
 
-2880 × 1800 pixels, headless, on an Apple M4 Pro, 22 December 2026. Chrome used
-"ANGLE Metal Renderer: Apple M4 Pro", Playwright WebKit "Apple GPU".
+2880 × 1800 pixels, headless, on an Apple M4 Pro, 22 December 2026, ten seconds
+each. Chrome used "ANGLE Metal Renderer: Apple M4 Pro", Playwright WebKit "Apple
+GPU". Other programs kept the processor and the graphics busy (load average
+around 25 on 14 cores).
 
 | | Interval p50 / p95 / p99, Chrome | The same, WebKit | Draw calls |
 | --- | --- | --- | --- |
-| 28 routes, dragging | 16.7 / 16.7 / 16.8 ms | 17 / 18 / 18 ms | 5 |
-| 512 routes, dragging | 16.7 / 16.7 / 16.8 ms | 17 / 18 / 20 ms | 4 |
-| 512 routes, all changing every frame | 16.7 / 16.7 / 16.8 ms | 17 / 18 / 33 ms | 4 |
-| 512 routes, nobody there | 33.3 / 33.4 / 33.4 ms | 33 / 34 / 35 ms | 4 |
+| 28 routes, dragging | 16.7 / 16.7 / 16.8 ms | 17 / 36 / 62 ms | 4 |
+| 512 routes, dragging | 16.7 / 16.7 / 16.8 ms | 17 / 36 / 44 ms | 4 |
+| 512 routes, all changing every frame | 16.7 / 16.7 / 16.8 ms | 17 / 34 / 53 ms | 4 |
+| 512 routes, nobody there | 33.3 / 33.4 / 33.4 ms | 33 / 36 / 45 ms | 4 |
 | Reduced motion, nobody there | no frames | no frames | 0 |
 
-Frames drawn back to back took 0.5 ms (28 routes) to 1.5 ms (512 routes, close)
-in Chrome, and 0.6 to 1.8 ms in WebKit. The texture of distances takes about
-50 ms, once. WebKit rounds its timers to 1 ms. Intel Macs and Safari 16.4 were
-not tested.
+On this busy Mac WebKit missed frames, and with the whole interface it stopped
+for up to 1.7 s now and then, at different moments in every run. Whether that
+happens on a quiet Mac was not measured. WebKit rounds its timers to 1 ms. Intel
+Macs and Safari 16.4 were not tested.
 
 ## Limits
 
